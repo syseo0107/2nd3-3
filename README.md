@@ -1,13 +1,14 @@
 # 고객 리뷰 감정 분석 대시보드
 
-리뷰 파일을 읽어 AI로 감정(긍정, 중립, 부정)을 분석하고, 차트와 리포트로 정리하는 CLI 프로그램입니다. App Store 링크만 넣어 같은 분석을 한 번에 돌리는 도구도 함께 들어 있습니다.
+리뷰 파일을 읽어 AI로 감정(긍정, 중립, 부정)을 분석하고, 차트와 리포트로 정리하는 CLI 프로그램입니다. App Store 링크만 넣어 같은 분석을 한 번에 돌리는 도구와 웹페이지도 함께 들어 있습니다.
 
 | 실행 파일 | 하는 일 | 입력 |
 |---|---|---|
 | `main.py` | 미션 본체. 명령 9개와 보너스 명령 `compare` | CSV, Excel 파일 |
 | `store_link.py` | 추가 도구. 링크의 리뷰를 CSV로 저장한 뒤 본체 기능을 차례로 실행 | App Store 링크 |
+| [웹페이지](https://syseo0107.github.io/2nd3-3/) | 추가 도구. 휴대폰이나 컴퓨터 브라우저에서 링크 분석 | App Store 링크, 접속 암호 |
 
-미션 제약에 "크롤링은 구현하지 않고 파일 기반 입력만 사용한다"는 조건이 있어 둘을 나눴습니다. `main.py`는 스토어에 접속하지 않으며, `store_link.py`와 `store_tool/`을 지워도 그대로 동작합니다.
+미션 제약에 "크롤링은 구현하지 않고 파일 기반 입력만 사용한다"는 조건과 "실시간 웹 대시보드는 구현하지 않는다"는 조건이 있어 추가 도구를 미션 본체와 나눴습니다. `main.py`는 스토어에 접속하지 않으며, `store_link.py`, `store_tool/`, `web/`, `worker/`를 지워도 그대로 동작합니다.
 
 ## 설치
 
@@ -47,6 +48,22 @@ python store_link.py "앱 링크" --count 200
 - Apple의 고객 리뷰 피드를 쓰며, 국가마다 최신 500건까지만 받을 수 있습니다.
 - 작성자 닉네임은 저장하지 않습니다.
 - 앱을 두 개 이상 분석한 뒤 `python main.py compare`를 실행하면 비교표가 나옵니다.
+
+## 웹페이지
+
+```mermaid
+flowchart LR
+  B["브라우저<br>GitHub Pages"] -->|리뷰 받기| P["Apple 리뷰 피드"]
+  B -->|리뷰와 접속 암호| W["Cloudflare Worker<br>AI 키 보관"]
+  W --> A["AI API"]
+```
+
+- 화면(`web/`)은 GitHub Pages가 보여 주고, `main`에 올리면 GitHub Actions가 다시 배포합니다.
+- 서버(`worker/`)는 AI 키를 보관하고 AI를 대신 부릅니다. 지시문은 파이썬 본체와 같은 `prompts/` 파일을 씁니다.
+- 접속 암호는 남이 AI 사용량을 쓰지 못하게 막습니다. 맞는 암호는 그 브라우저에만 기억됩니다.
+- 분석 결과는 서버에 저장하지 않으므로, 남기려면 화면에서 CSV로 저장합니다.
+
+Worker `2nd3-3`에는 Secret 두 개가 필요합니다. `AI_API_KEY`는 Codyssey의 OpenAI 방식 키, `ACCESS_CODE`는 직접 정한 접속 암호입니다.
 
 ## 파일로 분석하기
 
@@ -128,7 +145,9 @@ flowchart LR
 | `review_app/importer.py`, `cleaner.py` | 파일 읽기, 정제 |
 | `review_app/ai_client.py`, `analyzer.py`, `extractor.py` | AI 호출, 감정 분석, 키워드 추출 |
 | `review_app/stats.py`, `charts.py`, `report.py`, `exporter.py` | 집계, 차트, 리포트, 내보내기 |
+| `prompts/` | AI에 보내는 지시문 (본체와 웹페이지가 함께 사용) |
 | `store_tool/`, `store_link.py` | 스토어 링크 분석 (추가 도구) |
+| `web/`, `worker/` | 링크 분석 웹페이지와 서버 (추가 도구) |
 
 ## 테스트
 
