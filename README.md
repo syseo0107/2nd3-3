@@ -65,6 +65,8 @@ flowchart LR
 
 Worker `2nd3-3`에는 Secret 두 개가 필요합니다. `AI_API_KEY`는 Codyssey의 OpenAI 방식 키, `ACCESS_CODE`는 직접 정한 접속 암호입니다.
 
+서버 코드나 `prompts/`를 고친 뒤에는 `cd worker && npx wrangler deploy`로 다시 배포합니다. 등록한 Secret은 그대로 남습니다.
+
 ## 파일로 분석하기
 
 ```bash
