@@ -1,0 +1,35 @@
+{
+  "ai": {
+    "api_key": "",
+    "base_url": "https://copa.codyssey.kr/v1",
+    "model": "gpt-5.4-mini",
+    "batch_size": 10,
+    "timeout_seconds": 90,
+    "max_retries": 2
+  },
+  "storage": {
+    "database": "data/reviews.db"
+  },
+  "cleaning": {
+    "duplicate_policy": "skip",
+    "min_text_length": 3
+  },
+  "extraction": {
+    "max_reviews": 200
+  },
+  "visualization": {
+    "font_path": "fonts/NanumGothic-Regular.ttf",
+    "output_dir": "output",
+    "dpi": 160,
+    "top_n": 5
+  },
+  "alert": {
+    "recent_days": 7,
+    "increase_points": 20,
+    "min_reviews": 10
+  },
+  "logging": {
+    "file": "logs/app.log",
+    "level": "INFO"
+  }
+}
