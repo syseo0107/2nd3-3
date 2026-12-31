@@ -1,0 +1,17 @@
+// 링크 분석 웹페이지의 서버 설정.
+{
+  "name": "2nd3-3",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "AI_BASE_URL": "https://copa.codyssey.kr/v1",
+    "AI_MODEL": "gpt-5.4-mini"
+  },
+  // AI_API_KEY와 ACCESS_CODE는 여기에 적지 않고 대시보드에 Secret으로 등록한다.
+  "keep_vars": true,
+  // IP마다 1분에 60번까지. 접속 암호를 마구 넣어 보는 것도 함께 막는다.
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "3303", "simple": { "limit": 60, "period": 60 } }],
+  "observability": { "enabled": true }
+}

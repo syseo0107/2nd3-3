@@ -9,3 +9,8 @@ logs/
 .venv/
 __pycache__/
 .pytest_cache/
+
+# Worker 로컬 실행
+.dev.vars
+.wrangler/
+node_modules/
