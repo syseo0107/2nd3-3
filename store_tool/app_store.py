@@ -1,7 +1,6 @@
-"""App Store와 Google Play에서 앱 정보와 최신 리뷰를 가져온다.
+"""App Store에서 앱 정보와 최신 리뷰를 가져온다.
 
-App Store는 Apple이 공개한 고객 리뷰 피드를 쓴다. 국가마다 최신 500건까지만 준다.
-Google Play는 공개 API가 없어 google-play-scraper 라이브러리를 쓴다.
+Apple이 공개한 고객 리뷰 피드를 쓴다. 국가마다 최신 500건까지만 준다.
 작성자 닉네임은 분석에 필요 없는 개인정보라서 저장하지 않는다.
 """
 
@@ -13,7 +12,7 @@ import requests
 
 from review_app.errors import AppError
 
-from .links import StoreLink
+from .links import AppLink
 
 log = logging.getLogger(__name__)
 
@@ -58,7 +57,7 @@ def parse_apple_entries(feed: dict) -> list[dict]:
     return rows
 
 
-def fetch_app_store(link: StoreLink, country: str, count: int) -> tuple[str, list[dict]]:
+def fetch_reviews(link: AppLink, country: str, count: int) -> tuple[str, list[dict]]:
     found = _get_json(f"{APPLE}/lookup", id=link.app_id, country=country).get("results")
     if not found:
         raise AppError(f"App Store {country.upper()} 스토어에서 앱을 찾을 수 없습니다. --country로 국가를 바꿔 보세요.")
@@ -81,34 +80,3 @@ def fetch_app_store(link: StoreLink, country: str, count: int) -> tuple[str, lis
             break
         time.sleep(0.5)
     return found[0]["trackName"], list(rows.values())[:count]
-
-
-def fetch_google_play(link: StoreLink, country: str, lang: str, count: int) -> tuple[str, list[dict]]:
-    import google_play_scraper as play
-    from google_play_scraper.exceptions import GooglePlayScraperException, NotFoundError, ReviewPageError
-
-    try:
-        title = play.app(link.app_id, lang=lang, country=country)["title"]
-        try:
-            items, _ = play.reviews(link.app_id, lang=lang, country=country, sort=play.Sort.NEWEST, count=count)
-        except ReviewPageError as exc:
-            items = exc.reviews
-            log.warning("중간에 연결이 끊겨 %d건만 가져왔습니다.", len(items))
-    except NotFoundError:
-        raise AppError("Google Play에서 앱을 찾을 수 없습니다. 링크와 --country를 확인해 주세요.") from None
-    except (GooglePlayScraperException, OSError, ValueError, LookupError, TypeError) as exc:
-        log.debug("Google Play 오류", exc_info=True)
-        raise AppError(f"Google Play에서 리뷰를 가져오지 못했습니다: {type(exc).__name__}") from exc
-    rows = [{
-        "review_id": item["reviewId"],
-        "text": item["content"] or "",
-        "rating": str(item["score"]),
-        "date": item["at"].strftime("%Y-%m-%d") if item["at"] else "",
-    } for item in items]
-    return title, rows[:count]
-
-
-def fetch(link: StoreLink, country: str, lang: str, count: int) -> tuple[str, list[dict]]:
-    if link.store == "App Store":
-        return fetch_app_store(link, country, count)
-    return fetch_google_play(link, country, lang, count)

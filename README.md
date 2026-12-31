@@ -1,11 +1,11 @@
 # 고객 리뷰 감정 분석 대시보드
 
-리뷰 파일을 읽어 AI로 감정(긍정, 중립, 부정)을 분석하고, 차트와 리포트로 정리하는 CLI 프로그램입니다. 앱 스토어 링크만 넣어 같은 분석을 한 번에 돌리는 도구도 함께 들어 있습니다.
+리뷰 파일을 읽어 AI로 감정(긍정, 중립, 부정)을 분석하고, 차트와 리포트로 정리하는 CLI 프로그램입니다. App Store 링크만 넣어 같은 분석을 한 번에 돌리는 도구도 함께 들어 있습니다.
 
 | 실행 파일 | 하는 일 | 입력 |
 |---|---|---|
 | `main.py` | 미션 본체. 명령 9개와 보너스 명령 `compare` | CSV, Excel 파일 |
-| `store_link.py` | 추가 도구. 링크의 리뷰를 CSV로 저장한 뒤 본체 기능을 차례로 실행 | App Store, Google Play 링크 |
+| `store_link.py` | 추가 도구. 링크의 리뷰를 CSV로 저장한 뒤 본체 기능을 차례로 실행 | App Store 링크 |
 
 미션 제약에 "크롤링은 구현하지 않고 파일 기반 입력만 사용한다"는 조건이 있어 둘을 나눴습니다. `main.py`는 스토어에 접속하지 않으며, `store_link.py`와 `store_tool/`을 지워도 그대로 동작합니다.
 
@@ -28,27 +28,25 @@ export AI_API_KEY="발급받은 키"
 
 `config.json`은 `.gitignore`에 있어 GitHub에 올라가지 않습니다. OpenAI 키를 쓰려면 `base_url`을 `https://api.openai.com/v1`로, `model`을 그 키로 쓸 수 있는 모델로 바꿉니다.
 
-## 앱 스토어 링크 분석
+## App Store 링크 분석
 
 ```bash
 python store_link.py "https://apps.apple.com/kr/app/카카오톡/id362057947" --open
-python store_link.py "https://play.google.com/store/apps/details?id=com.kakao.talk" --count 200
+python store_link.py "앱 링크" --count 200
 ```
 
-리뷰 받기, 정제, 감정 분석, 키워드 추출, 대시보드 생성까지 이어서 실행합니다. 결과는 `output/앱이름_스토어_국가/dashboard.html`에 저장됩니다.
+리뷰 받기, 정제, 감정 분석, 키워드 추출, 대시보드 생성까지 이어서 실행합니다. 결과는 `output/앱이름_App_Store_국가/dashboard.html`에 저장됩니다.
 
 | 옵션 | 뜻 |
 |---|---|
 | `--count 200` | 가져올 최신 리뷰 수 (기본 100) |
 | `--country us` | 스토어 국가 (기본: 링크의 국가, 없으면 kr) |
-| `--lang en` | Google Play 리뷰 언어 (기본 ko) |
 | `--no-ai` | API 키 없이 별점 리포트만 만들기 |
 | `--open` | 끝나면 HTML 대시보드를 브라우저로 열기 |
 
-- App Store는 Apple의 고객 리뷰 피드를 쓰며, 국가마다 최신 500건까지만 받을 수 있습니다.
-- Google Play는 공식 공개 API가 없어 비공식 라이브러리 `google-play-scraper`를 씁니다. Google이 화면 구조를 바꾸면 멈출 수 있습니다. 개인 학습용으로 소량만 받아 쓰세요.
+- Apple의 고객 리뷰 피드를 쓰며, 국가마다 최신 500건까지만 받을 수 있습니다.
 - 작성자 닉네임은 저장하지 않습니다.
-- 두 스토어의 리뷰를 모두 분석한 뒤 `python main.py compare`를 실행하면 비교표가 나옵니다.
+- 앱을 두 개 이상 분석한 뒤 `python main.py compare`를 실행하면 비교표가 나옵니다.
 
 ## 파일로 분석하기
 

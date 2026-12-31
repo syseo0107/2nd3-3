@@ -1,4 +1,4 @@
-"""앱 스토어 링크 분석 도구.
+"""App Store 링크 분석 도구.
 
 링크의 앱 리뷰를 CSV로 저장한 뒤, 미션 본체의 기능(가져오기, 정제, 분석, 추출,
 대시보드)을 차례로 실행한다. 미션 본체(main.py)는 이 파일 없이도 동작한다.
@@ -20,8 +20,8 @@ from review_app.config import resolve
 from review_app.errors import AppError
 from review_app.extractor import extract
 from review_app.importer import import_file
+from store_tool.app_store import fetch_reviews
 from store_tool.links import parse_link
-from store_tool.stores import fetch
 
 log = logging.getLogger("store_link")
 CSV_COLUMNS = ["review_id", "text", "rating", "date", "product"]
@@ -40,14 +40,14 @@ def analyze_link(args, config, db):
     client = None if args.no_ai else AIClient(config)  # 키가 없으면 리뷰를 받기 전에 알린다.
     country = args.country or link.country or "kr"
 
-    log.info("%s에서 리뷰를 가져오는 중 (앱 %s, 국가 %s)", link.store, link.app_id, country)
-    title, rows = fetch(link, country, args.lang, args.count)
+    log.info("App Store에서 리뷰를 가져오는 중 (앱 %s, 국가 %s)", link.app_id, country)
+    title, rows = fetch_reviews(link, country, args.count)
     if not rows:
         raise AppError(f"'{title}'에 공개된 리뷰가 없습니다. --country로 국가를 바꿔 보세요.")
-    product = f"{title} ({link.store} {country.upper()})"
+    product = f"{title} (App Store {country.upper()})"
     log.info("%s: 리뷰 %d건을 받았습니다.", product, len(rows))
 
-    csv_path = resolve("data/store") / f"{slug(link.store)}_{link.app_id}_{country}.csv"
+    csv_path = resolve("data/store") / f"app_store_{link.app_id}_{country}.csv"
     save_csv(csv_path, product, rows)
     log.info("리뷰 CSV 저장: %s", csv_path)
 
@@ -76,11 +76,10 @@ def analyze_link(args, config, db):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="App Store 또는 Google Play 링크의 리뷰를 분석합니다.")
+    parser = argparse.ArgumentParser(description="App Store 링크의 리뷰를 분석합니다.")
     parser.add_argument("url", help="앱 링크 (따옴표로 감싸 주세요)")
     parser.add_argument("--count", type=positive_int, default=100, help="가져올 최신 리뷰 수 (기본 100)")
     parser.add_argument("--country", type=str.lower, help="스토어 국가 코드 (기본: 링크의 국가, 없으면 kr)")
-    parser.add_argument("--lang", default="ko", help="Google Play 리뷰 언어 (기본 ko)")
     parser.add_argument("--no-ai", action="store_true", help="AI 없이 별점 리포트만 만들기")
     parser.add_argument("--open", action="store_true", help="끝나면 HTML 대시보드 열기")
     parser.add_argument("--config", help="설정 파일 경로")
