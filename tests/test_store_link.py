@@ -38,6 +38,7 @@ def test_apple_entries():
     rows = stores.parse_apple_entries({"feed": {"entry": [{"im:name": {"label": "앱"}}, entry(1)]}})
     assert rows == [{"review_id": "1", "text": "제목. 내용이 좋아요", "rating": "4", "date": "2026-12-31"}]
     assert len(stores.parse_apple_entries({"feed": {"entry": entry(1)}})) == 1
+    assert stores.parse_apple_entries({"feed": {"entry": entry(1, "최고!")}})[0]["text"] == "최고! 내용이 좋아요"
     assert stores.parse_apple_entries({"feed": {}}) == []
 
 

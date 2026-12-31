@@ -47,10 +47,11 @@ def parse_apple_entries(feed: dict) -> list[dict]:
         if not rating:  # 첫 항목이 리뷰가 아니라 앱 소개일 때가 있다.
             continue
         title, body = _label(entry, "title").strip(), _label(entry, "content").strip()
+        joiner = " " if title.endswith((".", "!", "?", "~")) else ". "
         updated = _label(entry, "updated")
         rows.append({
             "review_id": _label(entry, "id"),
-            "text": body if not title or body.startswith(title) else f"{title}. {body}",
+            "text": body if not title or body.startswith(title) else f"{title}{joiner}{body}",
             "rating": rating,
             "date": datetime.fromisoformat(updated).astimezone(KST).strftime("%Y-%m-%d") if updated else "",
         })
