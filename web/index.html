@@ -4,8 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
+<meta name="description" content="App Store 링크를 넣으면 최신 리뷰를 모아 감정 비율, 자주 나온 칭찬과 불만, 개선 제안을 정리합니다.">
+<meta property="og:title" content="앱 리뷰 분석">
+<meta property="og:description" content="App Store 링크를 넣으면 최신 리뷰를 모아 감정 비율, 자주 나온 칭찬과 불만, 개선 제안을 정리합니다.">
 <title>앱 리뷰 분석</title>
-<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23191919'/%3E%3Crect x='7' y='16' width='4' height='9' rx='1' fill='%232a78d6'/%3E%3Crect x='14' y='11' width='4' height='14' rx='1' fill='%23b4b4b0'/%3E%3Crect x='21' y='7' width='4' height='18' rx='1' fill='%23e34948'/%3E%3C/svg%3E">
+<!--
+  파일을 고치면 아래 네 곳의 v 값을 같은 숫자로 올린다.
+  GitHub Pages가 파일을 10분 동안 캐시하므로, 새 화면이 캐시에 남은 옛 스크립트와 섞여 멈추는 일을 막는다.
+  app.js가 부르는 모듈은 import map이 같은 값을 붙여 준다.
+-->
+<script type="importmap">{"imports": {"./logic.js": "./logic.js?v=2", "./view.js": "./view.js?v=2"}}</script>
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <main>
@@ -13,60 +26,132 @@
     <h1>앱 리뷰 분석</h1>
     <p>App Store 링크를 넣으면 최신 리뷰를 모아 감정과 불만을 정리합니다.</p>
   </header>
+  <noscript><p class="notice warn">이 페이지는 자바스크립트를 켜야 쓸 수 있습니다.</p></noscript>
 
   <form id="form" novalidate>
-    <label for="url">App Store 링크</label>
-    <input id="url" type="url" inputmode="url" autocomplete="off" placeholder="https://apps.apple.com/kr/app/…/id362057947">
-    <div class="row">
-      <div>
-        <label for="count">리뷰 수</label>
-        <select id="count"><option>50</option><option selected>100</option><option>200</option></select>
+    <!-- 분석이 도는 동안에는 fieldset을 통째로 잠가 값이 중간에 바뀌지 않게 한다. -->
+    <fieldset id="fields">
+      <legend class="sr-only">분석할 앱과 접속 암호</legend>
+      <div class="field">
+        <label for="url">App Store 링크</label>
+        <input id="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+          placeholder="https://apps.apple.com/kr/app/…" aria-describedby="url-error url-help">
+        <p id="url-error" class="field-error" hidden></p>
+        <p id="url-help" class="help">App Store 앱 화면에서 공유 버튼을 누르고 "링크 복사"를 고른 뒤 여기에 붙여 넣습니다.
+          <button type="button" id="example" class="link">예시 링크 넣기</button></p>
       </div>
-      <div class="grow">
-        <label for="code">접속 암호</label>
-        <input id="code" type="password" autocomplete="current-password">
+      <div class="row">
+        <div class="field">
+          <label for="count">리뷰 수</label>
+          <select id="count">
+            <option value="50">최신 50건</option><option value="100" selected>최신 100건</option><option value="200">최신 200건</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="code">접속 암호</label>
+          <div class="with-button">
+            <input id="code" type="password" autocomplete="current-password" aria-describedby="code-error code-help">
+            <button type="button" id="reveal" class="link" aria-label="접속 암호 보기">보기</button>
+          </div>
+        </div>
       </div>
+      <p id="code-error" class="field-error" hidden></p>
+      <p id="code-help" class="help">AI 사용량을 지키기 위한 암호입니다. 운영자에게 받은 암호를 넣어 주세요. 맞는 암호는 이 브라우저가 기억합니다.
+        <button type="button" id="forget" class="link" hidden>기억한 암호 지우기</button></p>
+    </fieldset>
+    <div class="actions">
       <button id="submit">분석하기</button>
+      <button id="cancel" type="button" class="secondary" hidden>취소</button>
     </div>
-    <p id="status" role="status" aria-live="polite"></p>
-    <progress id="progress" max="1" value="0" hidden></progress>
+    <div id="run" role="group" aria-label="분석 진행 상황" tabindex="-1" hidden>
+      <ol id="steps" class="steps" aria-label="분석 단계"><li>암호 확인</li><li>리뷰 모으기</li><li>감정 분석</li><li>요약 정리</li></ol>
+      <progress id="progress" max="1" value="0" aria-label="분석 진행률"></progress>
+      <!-- 매초 바뀌는 글이라 스크린리더가 읽는 status 밖에 둔다. -->
+      <p id="elapsed" class="help" aria-hidden="true"></p>
+    </div>
+    <p id="status" role="status"></p>
   </form>
 
+  <section id="intro">
+    <h2>처음이신가요?</h2>
+    <p>분석이 끝나면 감정 비율, 자주 나온 칭찬과 불만, 개선 제안, 기간별 추이, 리뷰 원문을 한 화면에서 볼 수 있습니다. 접속 암호가 없어도 예시 결과는 볼 수 있습니다.</p>
+    <button type="button" id="sample" class="secondary">예시 결과 보기</button>
+  </section>
+
+  <p id="stale" class="notice" hidden>아래는 이전 결과입니다. 새 분석이 끝나면 바뀝니다.</p>
   <div id="result" hidden>
     <div class="title">
       <img id="icon" alt="" width="56" height="56">
-      <div><h2 id="name"></h2><p id="scope"></p></div>
+      <div><h2 id="name" tabindex="-1"></h2><p id="scope"></p><p id="shortfall" class="note" hidden></p></div>
     </div>
-    <p id="alert" class="alert" hidden></p>
-    <dl id="tiles" class="tiles"></dl>
+    <div id="notices"></div>
 
-    <section><h3>요약</h3><p id="summary"></p></section>
+    <section>
+      <h3>감정 분포</h3>
+      <!-- 같은 내용을 바로 아래 목록이 글로 말하므로 막대는 스크린리더에서 숨긴다. -->
+      <div id="mood-bar" class="bar mood-bar" aria-hidden="true"></div>
+      <ul id="mood-list" class="mood-list"></ul>
+    </section>
+    <ul id="tiles" class="tiles"></ul>
+
+    <section>
+      <h3>요약</h3>
+      <p id="summary"></p>
+      <button type="button" id="retry-summary" class="secondary" hidden>요약 다시 만들기</button>
+      <p class="note small">요약, 키워드, 개선 제안은 AI가 리뷰를 읽고 만든 것이라 틀릴 수 있습니다. 키워드를 누르면 그 말을 한 리뷰를 바로 확인할 수 있습니다.</p>
+    </section>
     <div class="grid">
-      <section><h3>많이 나온 칭찬</h3><ol id="positive" class="keywords"></ol></section>
-      <section><h3>많이 나온 불만</h3><ol id="negative" class="keywords"></ol></section>
+      <section><h3>많이 나온 칭찬</h3><div id="positive"></div></section>
+      <section><h3>많이 나온 불만</h3><div id="negative"></div></section>
     </div>
     <section id="suggest-box"><h3>개선 제안</h3><ul id="suggestions"></ul></section>
 
-    <p class="legend" aria-hidden="true"><i class="positive"></i>긍정 <i class="neutral"></i>중립 <i class="negative"></i>부정</p>
     <div class="grid">
-      <section><h3>별점별 감정</h3><div id="ratings"></div></section>
-      <section><h3 id="trend-title">시간별 감정</h3><div id="trend"></div><p id="trend-detail" class="note"></p></section>
+      <section>
+        <h3>별점별 리뷰 수와 감정</h3>
+        <p class="legend" aria-hidden="true"><i class="positive"></i>긍정 <i class="neutral"></i>중립 <i class="negative"></i>부정</p>
+        <div id="ratings"></div>
+      </section>
+      <section>
+        <h3 id="trend-title">기간별 리뷰 수와 감정</h3>
+        <p class="legend" aria-hidden="true"><i class="positive"></i>긍정 <i class="neutral"></i>중립 <i class="negative"></i>부정</p>
+        <div class="plot">
+          <span id="trend-max" class="plot-max" aria-hidden="true"></span>
+          <div id="trend" role="group" aria-labelledby="trend-title" aria-describedby="trend-hint"></div>
+          <div id="trend-axis" class="plot-axis" aria-hidden="true"></div>
+        </div>
+        <p id="trend-detail" class="note"></p>
+        <p id="trend-hint" class="note small">다른 막대를 누르거나 좌우 화살표 키로 옮기면 그 기간의 건수가 나옵니다.</p>
+      </section>
     </div>
 
-    <section>
+    <section id="list">
       <div class="list-head">
-        <h3>리뷰 <span id="list-count"></span></h3>
-        <select id="filter" aria-label="감정으로 거르기">
-          <option value="">전체</option><option value="positive">긍정</option><option value="neutral">중립</option>
-          <option value="negative">부정</option><option value="mismatch">별점과 감정이 다름</option>
-        </select>
-        <button id="download" type="button" class="secondary">CSV 저장</button>
+        <h3 id="list-title" tabindex="-1">리뷰 <span id="list-count"></span></h3>
+        <div class="list-tools">
+          <select id="filter" aria-label="리뷰 거르기">
+            <option value="">전체</option><option value="positive">긍정</option><option value="neutral">중립</option><option value="negative">부정</option>
+            <option value="mismatch">별점과 내용이 다름</option><option value="low">AI 확신이 낮음</option>
+          </select>
+          <button id="download" type="button" class="secondary">CSV 저장</button>
+        </div>
       </div>
+      <p id="chip" class="chip" hidden><span id="chip-text"></span> <button type="button" id="chip-clear" class="link">해제</button></p>
+      <p id="download-note" class="note small" role="status"></p>
       <ul id="reviews"></ul>
+      <div id="empty" hidden>
+        <p class="note">조건에 맞는 리뷰가 없습니다.</p>
+        <button type="button" id="show-all" class="secondary">전체 보기</button>
+      </div>
       <button id="more" type="button" class="secondary">더 보기</button>
     </section>
   </div>
+
+  <footer>
+    <p>리뷰는 Apple이 공개하는 국가별 최신 리뷰에서 가져옵니다. 감정, 요약, 개선 제안은 AI가 만든 것이라 틀릴 수 있습니다.</p>
+    <p>리뷰 본문은 분석을 위해 AI 서버로 보내며, 작성자 닉네임은 받지 않습니다. 이 도구의 서버는 결과를 저장하지 않습니다. 결과는 이 브라우저 탭에만 남습니다.</p>
+  </footer>
 </main>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>

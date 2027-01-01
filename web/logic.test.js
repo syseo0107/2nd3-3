@@ -1,0 +1,134 @@
+// 화면 없이 확인할 수 있는 계산의 테스트. 실행: node --test web/
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { alertText, countText, countryName, csv, csvName, extraction, parseEntries, parseLink, percent, shortfall, summarize, trend, usable } from "./logic.js";
+
+const review = (date, sentiment, extra = {}) => ({ id: 1, key: "k", text: "본문입니다", rating: 3, date, sentiment, confidence: 0.9, ...extra });
+
+test("링크: 여러 모양의 App Store 앱 링크에서 번호와 국가를 찾는다", () => {
+  const kakao = { id: "362057947", country: "kr" };
+  for (const value of [
+    "https://apps.apple.com/kr/app/kakaotalk/id362057947",
+    "https://apps.apple.com/kr/app/%EC%B9%B4%EC%B9%B4%EC%98%A4%ED%86%A1-kakaotalk/id362057947?l=en",
+    "apps.apple.com/kr/app/kakaotalk/id362057947",
+    "  https://apps.apple.com/KR/app/id362057947#reviews  ",
+    "https://apps.apple.com/app/id362057947",
+    "https://itunes.apple.com/kr/app/id362057947?mt=8",
+    "카카오톡 https://apps.apple.com/kr/app/kakaotalk/id362057947",
+    "https://apps.apple.com/kr/app/kakaotalk/id362057947 이 앱 분석해 줘",
+    "362057947",
+    "id362057947",
+  ]) assert.deepEqual(parseLink(value), kakao, value);
+  assert.deepEqual(parseLink("https://apps.apple.com/us/app/x/id6787290101"), { id: "6787290101", country: "us" });
+});
+
+test("링크: 받지 못하는 입력은 이유를 구분한다", () => {
+  assert.equal(parseLink("").problem, "empty");
+  assert.equal(parseLink("   ").problem, "empty");
+  assert.equal(parseLink("카카오톡").problem, "other");
+  assert.equal(parseLink("https://example.com/app/id362057947").problem, "other");
+  assert.equal(parseLink("https://play.google.com/store/apps/details?id=com.kakao.talk").problem, "play");
+  assert.equal(parseLink("https://apple.co/3abcd").problem, "short");
+  assert.equal(parseLink("https://apps.apple.com/kr/developer/kakao-corp/id362057950").problem, "notApp");
+  assert.equal(parseLink("https://apps.apple.com/kr/app-bundle/name/id123456789").problem, "notApp");
+});
+
+test("국가 코드를 한글 이름으로 바꾼다", () => {
+  assert.equal(countryName("kr"), "대한민국");
+  assert.equal(countryName("us"), "미국");
+});
+
+test("리뷰 피드: 제목과 본문을 잇고 한국 날짜로 바꾼다", () => {
+  const entry = (title, body) => ({ id: { label: "1" }, title: { label: title }, content: { label: body }, "im:rating": { label: "4" }, updated: { label: "2026-12-30T16:10:00-07:00" } });
+  const rows = parseEntries({ feed: { entry: [{ id: { label: "앱 정보" } }, entry("좋아요", "잘 쓰고 있어요"), entry("최고!", "감사합니다")] } });
+  assert.deepEqual(rows.map((r) => r.text), ["좋아요. 잘 쓰고 있어요", "최고! 감사합니다"]);
+  assert.equal(rows[0].date, "2026-12-31");
+  assert.equal(rows[0].rating, 4);
+  assert.equal(usable("ㅋㅋㅋㅋ 굿"), false);
+  assert.equal(usable("좋아요"), true);
+});
+
+test("모자란 건수의 이유를 구분한다", () => {
+  assert.equal(shortfall({ requested: 100, collected: 100, dropped: 0, pageFailed: false }), "");
+  assert.match(shortfall({ requested: 100, collected: 59, dropped: 0, pageFailed: false }), /공개된 리뷰가 59건뿐/);
+  assert.match(shortfall({ requested: 100, collected: 50, dropped: 0, pageFailed: true }), /응답하지 않아 100건 가운데 50건만/);
+  assert.match(shortfall({ requested: 100, collected: 100, dropped: 3, pageFailed: false }), /^너무 짧은 리뷰 3건/);
+});
+
+test("키워드: 근거 리뷰 번호를 직접 세고 번호를 남긴다", () => {
+  const reviews = [1, 2, 3].map((id) => ({ id }));
+  const result = extraction({
+    positive_keywords: [{ keyword: " 편리함 ", review_ids: [1, 1, 2, 99] }, { keyword: "근거 없음", review_ids: [99] }],
+    negative_keywords: [{ keyword: "오류", review_ids: [3] }, { keyword: "광고", review_ids: [1, 2, 3] }, "잘못된 값"],
+    summary: " 요약 ", suggestions: ["제안", "", 3],
+  }, reviews);
+  assert.deepEqual(result.positive, [{ keyword: "편리함", ids: [1, 2], count: 2 }]);
+  assert.deepEqual(result.negative.map((k) => k.keyword), ["광고", "오류"]);
+  assert.equal(result.summary, "요약");
+  assert.deepEqual(result.suggestions, ["제안"]);
+});
+
+test("요약 숫자: 분석한 리뷰만 비율에 넣고, 어긋난 리뷰와 확신이 낮은 리뷰를 센다", () => {
+  const s = summarize([
+    review("2026-12-01", "positive", { rating: 5 }),
+    review("2026-12-02", "negative", { rating: 5 }),                       // 별점과 내용이 다름
+    review("2026-12-03", "positive", { rating: 1, confidence: 0.4 }),      // 다름 + 확신 낮음
+    review("2026-12-04", "neutral", { rating: 3, confidence: 0.59 }),      // 확신 낮음
+    review("2026-12-05", undefined, { rating: 2, confidence: undefined }), // 분석 못 함
+  ]);
+  assert.deepEqual([s.total, s.analyzed, s.positive, s.neutral, s.negative, s.mismatch, s.low], [5, 4, 2, 1, 1, 2, 2]);
+  assert.equal(s.average, 3.2);
+  assert.deepEqual([s.from, s.to], ["2026-12-01", "2026-12-05"]);
+  assert.equal(percent(1, 3), "33%");
+  assert.equal(percent(0, 0), "-");
+  assert.equal(countText(976371), "97.6만 개");
+  assert.equal(countText(20000), "2만 개");
+  assert.equal(countText(912), "912개");
+});
+
+test("추이: 묶음이 24개를 넘지 않는 가장 작은 단위를 고른다", () => {
+  const span = (from, to) => trend([review(from, "positive"), review(to, "negative")]);
+  assert.equal(span("2026-12-27", "2026-12-31").unit, "일별");
+  assert.equal(span("2026-12-27", "2026-12-31").buckets.length, 5);
+  assert.equal(span("2026-12-01", "2026-12-24").unit, "일별");
+  assert.equal(span("2026-12-01", "2026-12-25").unit, "주별");
+  assert.equal(span("2026-07-14", "2026-12-29").unit, "월별");
+  assert.equal(span("2025-01-05", "2026-12-30").unit, "월별");
+  assert.equal(span("2021-02-10", "2026-12-30").unit, "분기별");
+  assert.equal(span("2016-06-15", "2026-03-11").unit, "연도별");
+  for (const [from, to] of [["2026-12-01", "2026-12-25"], ["2026-07-14", "2026-12-29"], ["2021-02-10", "2026-12-30"], ["2016-06-15", "2026-03-11"], ["2008-07-11", "2026-12-31"]]) {
+    const { buckets } = span(from, to);
+    assert.ok(buckets.length <= 24, `${from}~${to}: ${buckets.length}개`);
+    assert.equal(buckets.reduce((sum, b) => sum + b.total, 0), 2, `${from}~${to}: 빠진 리뷰가 없어야 한다`);
+  }
+});
+
+test("추이: 묶음의 이름과 건수", () => {
+  const week = trend([review("2026-12-01", "positive"), review("2026-12-03", "negative"), review("2026-12-25", "negative")]);
+  assert.equal(week.unit, "주별");
+  assert.deepEqual(week.buckets.map((b) => b.label), ["11.30", "12.7", "12.14", "12.21"]);   // 월요일에 시작
+  assert.deepEqual(week.buckets.map((b) => b.total), [2, 0, 0, 1]);
+  assert.equal(week.max, 2);
+  assert.equal(week.buckets[0].title, "2026년 11월 30일부터 한 주");
+  const quarter = trend([review("2021-02-10", "neutral"), review("2026-12-30", "neutral")]);
+  assert.equal(quarter.buckets[0].label, "21.1분기");
+  assert.equal(quarter.buckets.at(-1).title, "2026년 4분기");
+  assert.deepEqual(trend([review("2026-12-01", undefined)]), { unit: "일별", buckets: [], max: 0 });
+});
+
+test("급증 알림: 최근 7일 부정 비율이 직전 7일보다 20%p 이상 늘 때만", () => {
+  const days = (start, moods) => moods.map((m, i) => review(`2026-12-${String(start + i % 7).padStart(2, "0")}`, m));
+  const before = days(1, Array(10).fill("positive")), calm = days(8, Array(10).fill("positive"));
+  const angry = days(8, [...Array(6).fill("negative"), ...Array(4).fill("positive")]);
+  assert.equal(alertText([...before, ...calm]), null);
+  assert.equal(alertText([...before, ...angry]), "부정 리뷰가 늘었습니다. 최근 7일 60%, 직전 7일 0%");
+  assert.equal(alertText([...before.slice(0, 9), ...angry]), null);   // 기간마다 10건이 안 되면 판단하지 않는다
+});
+
+test("CSV: 수식으로 읽힐 글자를 막고, 파일 이름에 앱과 건수와 날짜를 담는다", () => {
+  const text = csv([review("2026-12-01", "positive", { text: '=SUM(1) "인용"' })], "앱");
+  assert.equal(text.split("\r\n")[1], '"k","\'=SUM(1) ""인용""","3","2026-12-01","앱","positive","0.9"');
+  assert.equal(csvName("카카오톡 KakaoTalk", 100, "2027-01-01"), "카카오톡_KakaoTalk_리뷰_100건_2027-01-01.csv");
+  assert.equal(csvName('a/b:c*?"<>|', 5, "2027-01-01"), "a_b_c_리뷰_5건_2027-01-01.csv");
+  assert.equal(csvName("   ", 5, "2027-01-01"), "앱_리뷰_5건_2027-01-01.csv");
+});
