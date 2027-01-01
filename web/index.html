@@ -2,6 +2,15 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<!--
+  옛 주소(uxdbea.com/2nd3-3)로 들어오면 GitHub Pages가 http 주소로 넘긴다.
+  접속 암호를 넣는 화면이므로 https로 다시 연다. 다른 곳에서 띄운 화면(예: 내 컴퓨터)은 건드리지 않는다.
+-->
+<script>
+if (location.protocol === "http:" && location.hostname === "2nd3-3.uxdbea.com") {
+  location.replace("https:" + location.href.slice(5));
+}
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark">
