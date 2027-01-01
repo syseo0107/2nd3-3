@@ -1,7 +1,7 @@
 // 화면 없이 확인할 수 있는 계산의 테스트. 실행: node --test web/
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alertText, countText, countryName, csv, csvName, digest, extraction, parseEntries, parseLink, percent, shortfall, summarize, trend, usable } from "./logic.js";
+import { alertText, countText, countryName, csv, csvName, digest, extraction, parseEntries, parseLink, percent, shortfall, summarize, tie, trend, units, usable } from "./logic.js";
 
 const review = (date, sentiment, extra = {}) => ({ id: 1, key: "k", text: "본문입니다", rating: 3, date, sentiment, confidence: 0.9, ...extra });
 
@@ -178,4 +178,44 @@ test("결과 요약 글: 화면의 숫자, 요약, 키워드, 제안을 담고 �
     "",
     "감정, 요약, 개선 제안은 AI가 만들어 틀릴 수 있습니다.",
   ]);
+});
+
+// 줄바꿈 없는 공백을 눈에 보이게 바꿔서 비교한다.
+const seen = (value) => JSON.parse(JSON.stringify(value).replaceAll("\u00a0", "⍽"));
+
+test("줄바꿈: 떨어지면 어색한 말을 묶는다", () => {
+  for (const [text, tied] of [
+    ["App Store 링크를 넣어 주세요.", "App⍽Store 링크를 넣어⍽주세요."],
+    ["Google Play 링크는 분석할 수 없습니다.", "Google⍽Play 링크는 분석할⍽수⍽없습니다."],
+    ["대한민국 App Store에서 이 앱을 찾지 못했습니다.", "대한민국 App⍽Store에서 이⍽앱을 찾지⍽못했습니다."],
+    ["건수가 적어 비율이 정확하지 않을 수 있습니다.", "건수가 적어 비율이 정확하지⍽않을⍽수⍽있습니다."],
+    ["잠시 뒤 다시 해 주세요.", "잠시⍽뒤 다시⍽해⍽주세요."],
+    ["카카오톡 리뷰를 모으는 중 (50건)", "카카오톡 리뷰를 모으는⍽중⍽(50건)"],
+    ["스토어 전체 평균은 4.2점입니다 (평가 97.6만 개).", "스토어 전체 평균은 4.2점입니다 (평가⍽97.6만⍽개)."],
+    ["1월 1일 오후 1:06에 분석한 결과입니다.", "1월⍽1일 오후⍽1:06에 분석한⍽결과입니다."],
+    ['"깔끔한 화면"의 근거 리뷰만 보입니다.', '"깔끔한⍽화면"의 근거⍽리뷰만⍽보입니다.'],
+    ["긍정 1건, 중립 0건, 부정 0건", "긍정⍽1건, 중립⍽0건, 부정⍽0건"],
+    ["이유: AI 답변 형식이 잘못됐습니다.", "이유:⍽AI⍽답변 형식이⍽잘못됐습니다."],
+    ["불만이 많습니다. 그 전에는 칭찬하는 리뷰가 많았습니다.", "불만이 많습니다. 그⍽전에는 칭찬하는 리뷰가⍽많았습니다."],   // 문단은 끝의 두 마디만
+  ]) assert.equal(seen(tie(text)), tied);
+});
+
+test("줄바꿈: 끝의 두 마디를 묶어 마지막 줄에 낱말 하나만 남지 않게 한다", () => {
+  assert.equal(seen(tie("키워드가 없습니다.")), "키워드가⍽없습니다.");
+  assert.equal(seen(tie("100건 가운데 30건만 분석했습니다.")), "100건⍽가운데 30건만⍽분석했습니다.");
+  assert.equal(seen(tie("나머지 70건은 아래 숫자와 차트에 없습니다.")), "나머지⍽70건은 아래 숫자와⍽차트에⍽없습니다.");
+  // 끝이 이미 묶음이면 더 묶지 않고, 묶음이 14자를 넘으면 좁은 화면에서 넘치므로 그대로 둔다.
+  assert.equal(seen(tie("링크를 확인해 주세요.")), "링크를 확인해⍽주세요.");
+  assert.equal(seen(tie("통조림가계부를 다운로드했습니다.")), "통조림가계부를 다운로드했습니다.");
+});
+
+test("줄바꿈: 문장마다 한 덩이로, 쉼표가 하나뿐인 문장은 쉼표에서 두 구절로 나눈다", () => {
+  assert.deepEqual(seen(units("접속 암호가 다릅니다. 확인해 주세요.")), [["접속⍽암호가⍽다릅니다."], ["확인해⍽주세요."]]);
+  assert.deepEqual(seen(units("탭을 닫으면 사라지고, 새로 분석하면 바뀝니다.")), [["탭을 닫으면⍽사라지고,", "새로 분석하면⍽바뀝니다."]]);
+  assert.deepEqual(seen(units("최근 7일 64%, 직전 7일 18%")), [["최근⍽7일⍽64%,", "직전⍽7일⍽18%"]]);
+  assert.deepEqual(seen(units("앱, 리뷰, 분석 결과는 지어낸 것입니다.")), [["앱, 리뷰, 분석⍽결과는 지어낸⍽것입니다."]]);   // 쉼표가 여럿이면 나열
+  // 낱말 안의 마침표는 문장 끝이 아니다.
+  assert.deepEqual(seen(units("주소에서 apps.apple.com 뒤 두 글자가 국가입니다.")), [["주소에서 apps.apple.com⍽뒤 두⍽글자가⍽국가입니다."]]);
+  assert.deepEqual(seen(units("이유: 요청이 너무 많습니다. 1분 뒤 다시 해 주세요.")), [["이유:⍽요청이 너무⍽많습니다."], ["1분⍽뒤 다시⍽해⍽주세요."]]);
+  assert.deepEqual(units(""), []);
 });

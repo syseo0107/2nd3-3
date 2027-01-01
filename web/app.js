@@ -1,6 +1,6 @@
 // 실행 흐름: 입력 확인, 리뷰 모으기, 분석 서버 부르기, 진행 표시, 결과 보존.
 import { countryName, extraction, parseEntries, parseLink, usable, validResults } from "./logic.js";
-import { $, calm, draw } from "./view.js";
+import { $, calm, draw, say } from "./view.js";
 
 const SERVER = "https://2nd3-3.syseo0107.workers.dev";
 const APPLE = "https://itunes.apple.com";
@@ -31,7 +31,7 @@ const halt = (signal) => { if (signal.aborted) throw new DOMException("분석을
 const problem = (message, extra) => Object.assign(new Error(message), { known: true, ...extra });
 
 function status(message, error = false) {
-  $("status").textContent = message;
+  say($("status"), message);
   $("status").classList.toggle("error", error);
 }
 
@@ -51,7 +51,7 @@ function clearError(field) {
 function showErrors(errors) {
   status("");
   for (const [field, message] of Object.entries(errors)) {
-    $(`${field}-error`).textContent = message;
+    say($(`${field}-error`), message);
     $(`${field}-error`).hidden = false;
     $(field).setAttribute("aria-invalid", "true");
   }
@@ -78,7 +78,7 @@ function setStale(on) {
 
 function begin() {
   const controller = new AbortController(), started = Date.now();
-  const tick = () => { $("elapsed").textContent = `${Math.round((Date.now() - started) / 1000)}초 지남 · 이 탭을 닫으면 분석이 멈춥니다.`; };
+  const tick = () => { $("seconds").textContent = `${Math.round((Date.now() - started) / 1000)}초\u00a0지남`; };
   job = { controller, signal: controller.signal, code: "", timer: setInterval(tick, 1000) };
   tick();
   $("fields").disabled = $("submit").disabled = $("sample").disabled = true;   // 도는 동안 값이 바뀌지 않게 잠근다

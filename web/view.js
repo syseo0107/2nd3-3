@@ -1,5 +1,5 @@
 // 결과 화면 그리기. 리뷰와 AI가 만든 글은 남이 쓴 글이라 항상 textContent로만 넣는다.
-import { LABELS, alertText, countryName, countText, csv, csvName, digest, isLowConfidence, isMismatch, percent, shortfall, summarize, trend } from "./logic.js";
+import { LABELS, alertText, countryName, countText, csv, csvName, digest, isLowConfidence, isMismatch, percent, shortfall, summarize, tie, trend, units } from "./logic.js";
 
 export const $ = (id) => document.getElementById(id);
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -33,8 +33,20 @@ function button(label, onClick, attributes = {}, ...children) {
   return node;
 }
 
+/**
+ * 안내 글을 문맥에 맞게 줄이 바뀌도록 넣을 조각으로 만든다. 문장과 구절을 한 덩이(style.css의 .s)로 싸서,
+ * 줄에 남은 자리에 다 들어가지 않으면 통째로 다음 줄로 넘긴다. 덩이를 나누고 말을 묶는 규칙은 logic.js의 units에 있다.
+ * 화면이 하는 말에만 쓴다. 리뷰 원문은 손대지 않는다.
+ */
+const chunk = (text) => el("span", { text, cls: "s" });
+export const flow = (text) => units(text).flatMap((parts, i) => [i ? " " : null,
+  parts.length > 1 ? el("span", { cls: "g" }, ...parts.flatMap((part, k) => [k ? " " : null, chunk(part)])) : chunk(parts[0])]).filter(Boolean);
+
+export const say = (node, text) => node.replaceChildren(...flow(text));
+
 const notice = (head, body, { warn = false, action = null, screenOnly = false } = {}) =>
-  el("div", { cls: `notice${warn ? " warn" : ""}${screenOnly ? " screen-only" : ""}` }, el("p", {}, el("strong", { text: head }), body && ` ${body}`), action);
+  el("div", { cls: `notice${warn ? " warn" : ""}${screenOnly ? " screen-only" : ""}` },
+    el("p", {}, el("strong", { text: tie(head), cls: "s" }), ...(body ? [" ", ...flow(body)] : [])), action);
 const when = (time) => new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(time);
 const localDay = (time) => { const d = new Date(time); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-"); };
 
@@ -51,8 +63,8 @@ export function draw(result, handlers, { restored = false } = {}) {
   icon.hidden = !app.artworkUrl100;
   if (app.artworkUrl100) icon.src = app.artworkUrl100;
   $("name").textContent = app.trackName;
-  $("scope").replaceChildren(`${countryName(result.country)} App Store 최신 리뷰 ${s.total}건 · `, el("span", { text: `${s.from} ~ ${s.to}`, cls: "nowrap" }));
-  $("shortfall").textContent = shortfall(result);
+  $("scope").replaceChildren(el("span", { text: tie(`${countryName(result.country)} App Store 최신 리뷰 ${s.total}건`) }), el("span", { text: `${s.from} ~ ${s.to}`, cls: "nowrap" }));
+  say($("shortfall"), shortfall(result));
   $("shortfall").hidden = !$("shortfall").textContent;
   $("printed").textContent = result.sample ? "" : `${when(result.at)}에 분석`;
 
@@ -77,7 +89,7 @@ export function draw(result, handlers, { restored = false } = {}) {
   const store = typeof app.averageUserRating === "number" && app.userRatingCount > 0
     ? `스토어 전체 평균은 ${app.averageUserRating.toFixed(1)}점입니다 (평가 ${countText(app.userRatingCount)}).` : `최신 리뷰 ${s.total}건만 센 값입니다.`;
   $("rating").replaceChildren(el("span", { text: "최신 리뷰 평균 별점", cls: "stat-label" }),
-    el("strong", { text: `${s.average.toFixed(1)}점` }), el("span", { text: store, cls: "stat-note" }));
+    el("strong", { text: `${s.average.toFixed(1)}점` }), el("span", { cls: "stat-note" }, ...flow(store)));
   // 읽는 순서는 상태(감정, 별점) → 이유(요약, 키워드) → 할 일(제안) → 근거(차트, 리뷰)다.
   // 아래 두 타일은 근거를 확인하는 도구라서 리뷰 목록 바로 위에 둔다.
   $("tiles").replaceChildren(
@@ -85,7 +97,8 @@ export function draw(result, handlers, { restored = false } = {}) {
     tile("AI 확신이 낮은 리뷰", `${s.low}건`, "AI가 감정을 확신하지 못한 리뷰입니다. 읽고 판단해 주세요.", s.low && "low"));
 
   const empty = !insight?.summary;
-  $("summary").textContent = empty ? `요약을 만들지 못했습니다.${result.insightError ? ` 이유: ${result.insightError}` : ""}` : insight.summary;
+  if (empty) say($("summary"), `요약을 만들지 못했습니다.${result.insightError ? ` 이유: ${result.insightError}` : ""}`);
+  else $("summary").textContent = tie(insight.summary);   // AI가 쓴 요약과 제안은 문단 그대로 두고 말만 묶는다. 복사하는 글(digest)은 원문 그대로다
   $("summary").classList.toggle("error", empty);
   $("retry-summary").hidden = !empty || Boolean(result.sample);
   $("copy-note").textContent = "";
@@ -93,7 +106,7 @@ export function draw(result, handlers, { restored = false } = {}) {
   keywords("positive", insight?.positive);
   keywords("negative", insight?.negative);
   $("suggest-box").hidden = !insight?.suggestions.length;
-  $("suggestions").replaceChildren(...(insight?.suggestions ?? []).map((text) => el("li", { text })));
+  $("suggestions").replaceChildren(...(insight?.suggestions ?? []).map((text) => el("li", { text: tie(text) })));
 
   drawRatings(reviews);
   drawTrend(reviews);
@@ -112,7 +125,7 @@ export function draw(result, handlers, { restored = false } = {}) {
 }
 
 function tile(label, value, note, filter) {
-  const parts = [el("span", { text: label, cls: "tile-label" }), el("strong", { text: value }), el("span", { text: note, cls: "tile-note" })];
+  const parts = [el("span", { text: label, cls: "tile-label" }), el("strong", { text: value }), el("span", { cls: "tile-note" }, ...flow(note))];
   if (!filter) return el("li", {}, el("div", { cls: "tile" }, ...parts));
   return el("li", {}, button("", () => { chosen = null; $("filter").value = filter; showList(); }, { cls: "tile" },
     ...parts, el("span", { text: "리뷰 보기", cls: "tile-go" })));
@@ -120,10 +133,10 @@ function tile(label, value, note, filter) {
 
 function keywords(id, items) {
   if (!items?.length) {
-    return $(id).replaceChildren(el("p", { text: items ? "키워드가 없습니다." : "요약을 만들지 못해 키워드가 없습니다.", cls: "note" }));
+    return $(id).replaceChildren(el("p", { cls: "note" }, ...flow(items ? "키워드가 없습니다." : "요약을 만들지 못해 키워드가 없습니다.")));
   }
   $(id).replaceChildren(el("ul", { cls: "keywords" }, ...items.slice(0, 7).map((item) => {
-    const node = button(`${item.keyword} `, () => {
+    const node = button(`${item.keyword}\u00a0`, () => {   // 건수가 키워드에서 떨어져 다음 줄로 가지 않게 묶는다
       chosen = chosen?.item === item ? null : { item, ids: new Set(item.ids) };
       $("filter").value = "";
       if (chosen) showList(); else drawList();
@@ -153,10 +166,11 @@ function drawRatings(reviews) {
 /** 막대 높이는 그 기간의 리뷰 수다. 막대 하나를 골라 두고 그 건수를 차트 아래에 글로 보여 준다. */
 function drawTrend(reviews) {
   const { unit, buckets, max } = trend(reviews);
-  const describe = (b) => `${b.title}: ${b.total ? MOODS.map((m) => `${LABELS[m]} ${b[m]}건`).join(", ") : "리뷰 없음"}`;
+  const counts = (b) => (b.total ? MOODS.map((m) => `${LABELS[m]} ${b[m]}건`).join(", ") : "리뷰 없음");
+  const describe = (b) => `${b.title}: ${counts(b)}`;
   const columns = buckets.map((bucket) => el("button", { cls: "column", type: "button", tabindex: "-1", "aria-label": describe(bucket) },
     ...["negative", "neutral", "positive"].filter((m) => bucket[m]).map((m) => el("i", { cls: m, style: { height: `${bucket[m] / max * 148}px` } }))));
-  chart = { buckets, columns, describe, index: -1 };
+  chart = { buckets, columns, counts, index: -1 };
   $("trend-title").textContent = `${unit} 리뷰 수와 감정`;
   $("trend-max").textContent = max ? `최대 ${max}건` : "";
   $("trend").replaceChildren(...columns);
@@ -181,7 +195,8 @@ function pick(index, focus = false) {
     if (i === index) column.setAttribute("aria-current", "true"); else column.removeAttribute("aria-current");
   });
   chart.index = index;
-  $("trend-detail").textContent = chart.describe(chart.buckets[index]);
+  // 기간과 건수를 한 덩이씩. 좁으면 건수가 통째로 다음 줄로 간다.
+  $("trend-detail").replaceChildren(chunk(tie(`${chart.buckets[index].title}:`)), " ", chunk(tie(chart.counts(chart.buckets[index]))));
   if (focus) chart.columns[index].focus();
 }
 
@@ -197,11 +212,13 @@ function nearest(x) {
 
 function reviewItem(r) {
   return el("li", { tabindex: "-1" },
-    el("p", { cls: "meta" },
+    // 별점 · 날짜 · 감정. 좁아서 줄이 바뀌면 감정과 그 꼬리표가 함께 넘어간다(style.css의 .dots).
+    el("p", { cls: "meta dots" },
       el("span", { text: "★".repeat(r.rating) + "☆".repeat(5 - r.rating), role: "img", "aria-label": `별점 ${r.rating}점` }),
-      ` · ${r.date} · `,
-      r.sentiment ? el("span", { cls: `tag ${r.sentiment}` }, el("i"), LABELS[r.sentiment]) : "분석하지 못함",
-      isLowConfidence(r) && el("span", { text: "확신 낮음", cls: "low" })),
+      el("span", { text: r.date }),
+      el("span", {},
+        r.sentiment ? el("span", { cls: `tag ${r.sentiment}` }, el("i"), LABELS[r.sentiment]) : "분석하지 못함",
+        isLowConfidence(r) && el("span", { text: "확신 낮음", cls: "low" }))),
     el("p", { text: r.text, cls: "text clamp" }));
 }
 
@@ -228,7 +245,7 @@ function drawList(focusFrom = -1) {
   const rows = test ? current.reviews.filter(test) : current.reviews;
   $("list-count").textContent = `${rows.length}건`;
   $("chip").hidden = !chosen;
-  $("chip-text").textContent = chosen ? `"${chosen.item.keyword}"의 근거 리뷰만 보입니다.` : "";
+  $("chip-text").textContent = chosen ? tie(`"${chosen.item.keyword}"의 근거 리뷰만 보입니다.`) : "";
   keys.forEach(({ item, node }) => node.setAttribute("aria-pressed", String(chosen?.item === item)));
   const items = rows.slice(0, shown).map(reviewItem);
   $("reviews").replaceChildren(...items);
@@ -236,7 +253,7 @@ function drawList(focusFrom = -1) {
   $("empty").hidden = rows.length > 0;
   $("more").hidden = rows.length <= shown;
   $("more").textContent = `${Math.min(PAGE, rows.length - shown)}건 더 보기 (${Math.min(shown, rows.length)}/${rows.length})`;
-  $("print-note").textContent = rows.length > shown ? `리뷰 ${rows.length}건 가운데 화면에 펼친 ${shown}건만 인쇄됩니다. 전체는 CSV로 저장해 주세요.` : "";
+  say($("print-note"), rows.length > shown ? `리뷰 ${rows.length}건 가운데 화면에 펼친 ${shown}건만 인쇄됩니다. 전체는 CSV로 저장해 주세요.` : "");
   items[focusFrom]?.focus();
 }
 
@@ -289,7 +306,7 @@ $("copy").addEventListener("click", async () => {
     copied = copyByHand(text);
     $("copy").focus();
   }
-  $("copy-note").textContent = copied ? "결과 요약을 복사했습니다." : "복사하지 못했습니다. 요약 글을 길게 눌러 복사해 주세요.";
+  say($("copy-note"), copied ? "결과 요약을 복사했습니다." : "복사하지 못했습니다. 요약 글을 길게 눌러 복사해 주세요.");
 });
 $("filter").addEventListener("change", () => { chosen = null; shown = PAGE; drawList(); });
 $("more").addEventListener("click", () => { const from = shown; shown += PAGE; drawList(from); });
@@ -300,7 +317,10 @@ $("download").addEventListener("click", () => {
   const url = URL.createObjectURL(new Blob(["\ufeff" + csv(current.reviews, current.app.trackName)], { type: "text/csv" }));
   Object.assign(document.createElement("a"), { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  $("download-note").textContent = `${name} 파일로 내려받습니다. 거른 목록이 아닌 전체 ${current.reviews.length}건이 들어 있습니다.`;
+  // 파일 이름은 한 줄에 들어가면 자르지 않고, 더 길면 밑줄 뒤에서만 줄을 바꾼다.
+  const file = el("span", { cls: "g" }, ...name.split("_").flatMap((part, i, all) => (i < all.length - 1 ? [chunk(`${part}_`), el("wbr")] : [chunk(part)])));
+  $("download-note").replaceChildren(el("span", { cls: "g" }, file, " ", chunk(tie("파일로 내려받습니다."))), " ",
+    ...flow(`거른 목록이 아닌 전체 ${current.reviews.length}건이 들어 있습니다.`));
 });
 let measuring = 0;
 addEventListener("resize", () => {

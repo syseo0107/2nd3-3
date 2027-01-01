@@ -31,16 +31,21 @@ if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "Mac
   GitHub Pages가 파일을 10분 동안 캐시하므로, 새 화면이 캐시에 남은 옛 스크립트와 섞여 멈추는 일을 막는다.
   app.js가 부르는 모듈은 import map이 같은 값을 붙여 준다.
 -->
-<script type="importmap">{"imports": {"./logic.js": "./logic.js?v=4", "./view.js": "./view.js?v=4"}}</script>
-<link rel="stylesheet" href="style.css?v=4">
+<script type="importmap">{"imports": {"./logic.js": "./logic.js?v=5", "./view.js": "./view.js?v=5"}}</script>
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <main>
   <header>
     <h1>앱 리뷰 분석</h1>
-    <p>App Store 링크를 넣으면 최신 리뷰를 모아 감정과 불만을 정리합니다.</p>
+    <!--
+      줄바꿈: 문장과 구절을 한 덩이(.s)로 싸서, 줄에 남은 자리에 다 들어가지 않으면 통째로 다음 줄로 넘긴다.
+      구절로 나눈 문장은 .g로 다시 묶는다. 떨어지면 어색한 말은 줄바꿈 없는 공백(&nbsp;)으로 묶는다.
+      스크립트가 넣는 글은 view.js의 flow가 같은 일을 한다.
+    -->
+    <p><span class="s">App&nbsp;Store 링크를 넣으면</span> <span class="s">최신&nbsp;리뷰를 모아</span> <span class="s">감정과&nbsp;불만을 정리합니다.</span></p>
   </header>
-  <noscript><p class="notice warn">자바스크립트를 켜야 쓸 수 있습니다.</p></noscript>
+  <noscript><p class="notice warn">자바스크립트를 켜야 쓸&nbsp;수&nbsp;있습니다.</p></noscript>
 
   <form id="form" novalidate>
     <!-- 분석이 도는 동안에는 fieldset을 통째로 잠가 값이 중간에 바뀌지 않게 한다. -->
@@ -52,8 +57,8 @@ if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "Mac
           placeholder="https://apps.apple.com/kr/app/…" aria-describedby="url-error url-help">
         <p id="url-error" class="field-error" hidden></p>
         <!-- 링크를 구하는 길은 기기마다 다르다. App Store 앱이 있는 iPhone, iPad에는 첫 문장을, 그 밖의 기기에는 둘째 문장을 보인다(맨 위 스크립트가 html에 ios를 붙인다). -->
-        <p id="url-help" class="help"><span class="on-ios">App Store 앱에서 공유 버튼을 누르고 "링크 복사"를 골라 붙여 넣습니다.</span>
-          <span class="on-other">브라우저에서 App Store 앱 페이지(apps.apple.com)를 열고 주소를 복사해 붙여 넣습니다.</span>
+        <p id="url-help" class="help"><span class="on-ios"><span class="s">App&nbsp;Store 앱에서 공유&nbsp;버튼을 누르고</span> <span class="s">"링크&nbsp;복사"를 골라 붙여&nbsp;넣습니다.</span></span>
+          <span class="on-other"><span class="g">브라우저에서 App&nbsp;Store <span class="s">앱&nbsp;페이지(apps.apple.com)를 열고</span></span> <span class="s">주소를 복사해 붙여&nbsp;넣습니다.</span></span>
           <button type="button" id="example" class="link">예시 링크 넣기</button></p>
       </div>
       <div class="row">
@@ -73,7 +78,7 @@ if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "Mac
       </div>
       <p id="code-error" class="field-error" hidden></p>
       <!-- 암호가 없는 사람이 여기서 막히지 않게, 암호를 기억하고 있지 않을 때는 예시로 가는 길을 바로 밑에 둔다. -->
-      <p id="code-help" class="help">AI 사용을 제한하는 암호입니다. 운영자에게 받아 넣어 주세요. 맞으면 이 브라우저가 기억합니다.
+      <p id="code-help" class="help"><span class="s">AI&nbsp;사용을 제한하는&nbsp;암호입니다.</span> <span class="s">운영자에게 받아&nbsp;넣어&nbsp;주세요.</span> <span class="s">맞으면 이&nbsp;브라우저가&nbsp;기억합니다.</span>
         <button type="button" id="sample-link" class="link">암호가 없으면 예시 결과 보기</button>
         <button type="button" id="forget" class="link" hidden>기억한 암호 지우기</button></p>
     </fieldset>
@@ -85,22 +90,22 @@ if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "Mac
       <ol id="steps" class="steps" aria-label="분석 단계"><li>암호 확인</li><li>리뷰 모으기</li><li>감정 분석</li><li>요약 정리</li></ol>
       <progress id="progress" max="1" value="0" aria-label="분석 진행률"></progress>
       <!-- 매초 바뀌는 글이라 스크린리더가 읽는 status 밖에 둔다. -->
-      <p id="elapsed" class="help" aria-hidden="true"></p>
+      <p id="elapsed" class="help dots" aria-hidden="true"><span id="seconds"></span><span>이&nbsp;탭을 닫으면 분석이&nbsp;멈춥니다.</span></p>
     </div>
     <p id="status" role="status"></p>
   </form>
 
   <section id="intro">
     <h2>결과 미리 보기</h2>
-    <p>분석하면 감정 비율, 칭찬과 불만, 개선 제안, 기간별 추이, 리뷰 원문이 나옵니다. 예시 결과는 암호 없이 볼 수 있습니다.</p>
+    <p><span class="s">분석하면 감정&nbsp;비율, 칭찬과&nbsp;불만, 개선&nbsp;제안, 기간별&nbsp;추이, 리뷰&nbsp;원문이&nbsp;나옵니다.</span> <span class="s">예시&nbsp;결과는 암호&nbsp;없이 볼&nbsp;수&nbsp;있습니다.</span></p>
     <button type="button" id="sample" class="secondary">예시 결과 보기</button>
   </section>
 
-  <p id="stale" class="notice" hidden>아래는 이전 결과입니다. 새 분석이 끝나면 바뀝니다.</p>
+  <p id="stale" class="notice" hidden><span class="s">아래는 이전&nbsp;결과입니다.</span> <span class="s">새&nbsp;분석이 끝나면&nbsp;바뀝니다.</span></p>
   <div id="result" hidden>
     <div class="title">
       <img id="icon" alt="" width="56" height="56">
-      <div><h2 id="name" tabindex="-1"></h2><p id="scope"></p><p id="shortfall" class="note" hidden></p><p id="printed" class="print-only"></p></div>
+      <div><h2 id="name" tabindex="-1"></h2><p id="scope" class="dots"></p><p id="shortfall" class="note" hidden></p><p id="printed" class="print-only"></p></div>
     </div>
     <div id="notices"></div>
 
@@ -120,7 +125,7 @@ if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "Mac
         <button type="button" id="copy" class="secondary">결과 요약 복사</button>
       </div>
       <p id="copy-note" class="note small" role="status"></p>
-      <p class="note small">요약, 키워드, 개선 제안은 AI가 만들어 틀릴 수 있습니다. 키워드를 누르면 근거 리뷰가 나옵니다.</p>
+      <p class="note small"><span class="g"><span class="s">요약, 키워드, 개선&nbsp;제안은</span> <span class="s">AI가 만들어 틀릴&nbsp;수&nbsp;있습니다.</span></span> <span class="s">키워드를 누르면 근거&nbsp;리뷰가&nbsp;나옵니다.</span></p>
     </section>
     <div class="grid">
       <section><h3>칭찬 키워드</h3><div id="positive"></div></section>
@@ -143,7 +148,7 @@ if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "Mac
           <div id="trend-axis" class="plot-axis" aria-hidden="true"></div>
         </div>
         <p id="trend-detail" class="note"></p>
-        <p id="trend-hint" class="note small">막대를 누르거나 좌우 화살표 키로 옮기면 그 기간의 건수가 나옵니다.</p>
+        <p id="trend-hint" class="note small"><span class="s">막대를 누르거나</span> <span class="s">좌우 화살표&nbsp;키로 옮기면</span> <span class="s">그&nbsp;기간의 건수가&nbsp;나옵니다.</span></p>
       </section>
     </div>
 
@@ -160,11 +165,11 @@ if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "Mac
           <button id="download" type="button" class="secondary">CSV 저장</button>
         </div>
       </div>
-      <p id="chip" class="chip" hidden><span id="chip-text"></span> <button type="button" id="chip-clear" class="link">해제</button></p>
+      <p id="chip" class="chip" hidden><span id="chip-text"></span>&nbsp;<button type="button" id="chip-clear" class="link">해제</button></p>
       <p id="download-note" class="note small" role="status"></p>
       <ul id="reviews"></ul>
       <div id="empty" hidden>
-        <p class="note">조건에 맞는 리뷰가 없습니다.</p>
+        <p class="note">조건에 맞는 리뷰가&nbsp;없습니다.</p>
         <button type="button" id="show-all" class="secondary">전체 보기</button>
       </div>
       <button id="more" type="button" class="secondary">더 보기</button>
@@ -178,10 +183,10 @@ if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "Mac
   </div>
 
   <footer>
-    <p>리뷰는 Apple이 공개하는 국가별 최신 리뷰입니다. 감정, 요약, 개선 제안은 AI가 만들어 틀릴 수 있습니다.</p>
-    <p>리뷰 본문은 분석하려고 AI 서버로 보냅니다. 작성자 닉네임은 받지 않습니다. 서버는 결과를 저장하지 않습니다. 결과는 이 브라우저 탭에만 남습니다.</p>
+    <p><span class="s">리뷰는 Apple이&nbsp;공개하는 국가별&nbsp;최신&nbsp;리뷰입니다.</span> <span class="g"><span class="s">감정, 요약, 개선&nbsp;제안은</span> <span class="s">AI가 만들어 틀릴&nbsp;수&nbsp;있습니다.</span></span></p>
+    <p><span class="s">리뷰&nbsp;본문은 분석하려고 AI&nbsp;서버로&nbsp;보냅니다.</span> <span class="s">작성자&nbsp;닉네임은 받지&nbsp;않습니다.</span> <span class="s">서버는 결과를 저장하지&nbsp;않습니다.</span> <span class="s">결과는 이&nbsp;브라우저&nbsp;탭에만&nbsp;남습니다.</span></p>
   </footer>
 </main>
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>

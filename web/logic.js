@@ -199,3 +199,45 @@ export function csvName(product, count, day) {
   const name = String(product).replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
   return `${name || "앱"}_리뷰_${count}건_${day}.csv`;
 }
+
+/*
+  줄바꿈. 화면의 글이 좁은 화면에서 뜻이 이어지는 자리에서 끊기지 않게 하는 규칙이다.
+  화면에 넣을 때만 쓴다. 복사하는 글과 CSV, 리뷰 원문에는 쓰지 않는다.
+*/
+const TIE = "\u00a0";   // 줄바꿈 없는 공백
+/** 이 화면에서 한 낱말처럼 쓰는 말. */
+const TERMS = ["App Store", "Google Play", "접속 암호", "개선 제안", "근거 리뷰", "최신 리뷰", "감정 분석", "분석 결과", "분석 서버", "결과 요약",
+  "예시 결과", "묶음 페이지", "인터넷 연결", "요약 칸", "요약 글", "apps.apple.com 주소"];
+/** 앞말($1)과 뒷말 사이의 공백을 묶는 자리. */
+const TIES = [
+  /((?:^|[ \u00a0])(?:[이그한두새앱]|AI|다시)) (?=\S)/g,             // 이 앱, 그 기간, 두 글자, AI 서버, 다시 해
+  /(\S:) (?=\S)/g,                                                    // 이유: 요청이
+  /(\S) (?=수 [있없])/g, /([ \u00a0]수) (?=[있없])/g,                 // 분석할 수 없습니다
+  /(\S) (?=주세요)/g, /(\S지) (?=[않못])/g, /(들어) (?=있)/g,         // 넣어 주세요, 찾지 못했습니다, 들어 있습니다
+  /(\S[와과]) (?=\S)/g,                                               // 숫자와 차트
+  /(\S) (?=(?:뒤|중|위|가운데)(?:[ \u00a0.,]|$))/g, /([ \u00a0]위) (?=\S)/g, /(중) (?=\()/g,   // 잠시 뒤, 모으는 중 (50건), 결과 위 안내
+  /(최근|직전|전체|나머지|리뷰|평가|긍정|중립|부정|오전|오후) (?=\d)/g,   // 최근 7일, 리뷰 50건
+  /(\d[년월일]) (?=\d)/g, /(\d\S*) (?=미만)/g, /(만) (?=개)/g,        // 12월 31일, 7일 64%, 3자 미만, 97.6만 개
+];
+
+/** 떨어지면 어색한 말 사이의 공백을 줄바꿈 없는 공백으로 바꾼다. */
+export function tie(text) {
+  let out = TERMS.reduce((s, term) => s.replaceAll(term, term.replace(" ", TIE)), String(text));
+  for (const rule of TIES) out = out.replace(rule, `$1${TIE}`);
+  out = out.replace(/"[^"]{1,12}"|\([^()]{1,14}\)/g, (inside) => inside.replaceAll(" ", TIE));   // 짧은 따옴표와 괄호 안
+  // 마지막 줄에 낱말 하나만 남지 않게 끝의 두 마디를 묶는다. 묶음이 길어지면 좁은 화면에서 넘치므로 14자까지만.
+  const words = out.split(" "), last = words.at(-1);
+  if (words.length > 1 && !last.includes(TIE) && words.at(-2).length + last.length < 14) words.splice(-2, 2, `${words.at(-2)}${TIE}${last}`);
+  return words.join(" ");
+}
+
+/**
+ * 안내 글을 줄바꿈 덩이로 나눈다. 문장마다 한 덩이이고, 쉼표가 하나뿐인 문장은 쉼표에서 두 구절로 나눈다(쉼표가 여럿이면 나열로 본다).
+ * 화면은 덩이를 통째로 다음 줄로 넘긴다(view.js의 flow). 돌려주는 값은 문장의 배열이고, 문장은 구절의 배열이다.
+ */
+export function units(text) {
+  return String(text ?? "").trim().replace(/([.?!]["”)]?) +/g, "$1\n").split("\n").filter(Boolean).map((sentence) => {
+    const parts = sentence.split(", ");
+    return (parts.length === 2 && parts.every((part) => part.includes(" ")) ? [`${parts[0]},`, parts[1]] : [sentence]).map(tie);
+  });
+}
