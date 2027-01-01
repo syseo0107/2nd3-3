@@ -35,6 +35,12 @@ function status(message, error = false) {
   $("status").classList.toggle("error", error);
 }
 
+/** 기억한 암호가 있으면 지우는 버튼을, 없으면 암호 없이 볼 수 있는 예시로 가는 길을 암호 칸 밑에 둔다. */
+function remembered(has) {
+  $("forget").hidden = !has;
+  $("sample-link").hidden = has;
+}
+
 function clearError(field) {
   $(`${field}-error`).hidden = true;
   $(`${field}-error`).textContent = "";
@@ -112,7 +118,7 @@ function fail(error, code) {
   if (error.status === 401) {
     if (saved.get("access-code") === code) {   // 기억해 둔 암호가 틀린 것이면 계속 실패하므로 지운다
       saved.remove("access-code");
-      $("forget").hidden = true;
+      remembered(false);
     }
     return showErrors({ code: "접속 암호가 다릅니다. 다시 확인해 주세요." });
   }
@@ -196,7 +202,7 @@ async function login(job, code) {
   job.code = code;
   progress(0, 0.03, "접속 암호를 확인하는 중");
   await server("/login", {}, job);
-  if (saved.set("access-code", code)) $("forget").hidden = false;
+  if (saved.set("access-code", code)) remembered(true);
 }
 
 /**
@@ -343,28 +349,39 @@ $("reveal").addEventListener("click", () => {
 $("forget").addEventListener("click", () => {
   saved.remove("access-code");
   $("code").value = "";
-  $("forget").hidden = true;
+  remembered(false);
   clearError("code");
   status("이 브라우저가 기억하던 접속 암호를 지웠습니다.");
   $("code").focus();
 });
 
 // 예시 결과는 지어낸 자료(sample.json)를 같은 화면 코드로 그린다. 서버를 부르지 않아 접속 암호가 필요 없다.
-$("sample").addEventListener("click", async () => {
+async function openSample() {
   try {
     const response = await fetch(new URL(`sample.json${new URL(import.meta.url).search}`, import.meta.url));
     if (!response.ok) throw new Error(response.status);
     const { answer, ...data } = await response.json();
     if (job) return;   // 받는 사이에 실제 분석을 시작했으면 끼어들지 않는다
+    ["url", "code"].forEach(clearError);   // 암호가 없어 막혔다가 예시로 온 사람에게 오류를 남겨 두지 않는다
     show({ ...data, sample: true, at: Date.now(), analysisError: null, insight: extraction(answer, data.reviews), insightError: "" });
   } catch {
     status("예시 결과를 불러오지 못했습니다. 잠시 뒤 다시 해 주세요.", true);
   }
+}
+$("sample").addEventListener("click", openSample);
+$("sample-link").addEventListener("click", openSample);
+
+// 결과를 다 읽은 자리에서 다음 분석으로 바로 갈 수 있게 한다. 링크 칸의 글을 골라 두어 붙여 넣으면 바뀐다.
+$("another").addEventListener("click", () => {
+  scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" });
+  $("url").focus({ preventScroll: true });
+  $("url").select();
 });
+$("close-sample").addEventListener("click", () => actions.closeSample());
 
 // 처음 열 때: 기억한 암호, 이 탭에서 마지막으로 쓴 입력과 결과를 되살린다.
 $("code").value = saved.get("access-code") ?? "";
-$("forget").hidden = !$("code").value;
+remembered(Boolean($("code").value));
 try {
   const form = JSON.parse(tab.get("form")) ?? {};
   if (typeof form.url === "string") $("url").value = form.url;

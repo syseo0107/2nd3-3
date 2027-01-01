@@ -1,6 +1,7 @@
 // 화면과 상관없는 계산. 감정, 키워드, 급증 알림의 규칙은 파이썬 본체(review_app/)와 같다.
 // 추이 묶음만 다르다. 좁은 화면에서도 막대가 보이도록 분기와 연 단위까지 쓴다.
 const MOODS = ["positive", "neutral", "negative"];
+export const LABELS = { positive: "긍정", neutral: "중립", negative: "부정" };
 const DAY = 86_400_000;
 /** 확신도가 이 값보다 낮으면 사람이 확인해야 할 판단으로 본다. (파이썬 본체의 낮은 신뢰도 기준과 같다) */
 export const LOW_CONFIDENCE = 0.6;
@@ -157,6 +158,32 @@ export function alertText(reviews) {
   const bad = (list) => list.filter(([, s]) => s === "negative").length;
   if (bad(recent) / recent.length - bad(before) / before.length < 0.2) return null;
   return `부정 리뷰가 늘었습니다. 최근 7일 ${percent(bad(recent), recent.length)}, 직전 7일 ${percent(bad(before), before.length)}`;
+}
+
+/**
+ * 메신저나 문서에 붙여 넣을 글. 화면의 숫자, 요약, 키워드, 제안을 화면과 같은 순서로 담는다.
+ * 리뷰 원문은 넣지 않는다. 원문은 CSV로 남긴다.
+ */
+export function digest(result) {
+  const { app, reviews, insight } = result, s = summarize(reviews);
+  const store = typeof app.averageUserRating === "number" && app.userRatingCount > 0 ? ` (스토어 전체 평균 ${app.averageUserRating.toFixed(1)}점)` : "";
+  const block = (title, items) => (items?.length ? ["", title, ...items.map((text) => `- ${text}`)] : []);
+  const words = (items) => items?.slice(0, 7).map((k) => `${k.keyword} (${k.count}건)`);
+  return [
+    `${app.trackName} 리뷰 분석${result.sample ? " (예시 자료)" : ""}`,
+    `${countryName(result.country)} App Store 최신 리뷰 ${s.total}건, ${s.from} ~ ${s.to}`,
+    "",
+    `감정: ${MOODS.map((m) => `${LABELS[m]} ${percent(s[m], s.analyzed)} (${s[m]}건)`).join(", ")}`,
+    s.analyzed < s.total ? `${s.total}건 가운데 ${s.analyzed}건만 분석한 값입니다.` : null,
+    `최신 리뷰 평균 별점: ${s.average.toFixed(1)}점${store}`,
+    alertText(reviews),
+    ...(insight?.summary ? ["", "요약", insight.summary] : []),
+    ...block("많이 나온 칭찬", words(insight?.positive)),
+    ...block("많이 나온 불만", words(insight?.negative)),
+    ...block("개선 제안", insight?.suggestions),
+    "",
+    "감정, 요약, 개선 제안은 AI가 리뷰를 읽고 만든 것이라 틀릴 수 있습니다.",
+  ].filter((line) => line !== null).join("\n");
 }
 
 /** main.py import로 다시 읽을 수 있는 열 이름을 쓴다. 엑셀 수식으로 실행될 글자는 막는다. */

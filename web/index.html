@@ -10,6 +10,11 @@
 if (location.protocol === "http:" && location.hostname === "2nd3-3.uxdbea.com") {
   location.replace("https:" + location.href.slice(5));
 }
+// App Store 앱에서 링크를 복사할 수 있는 기기(iPhone, iPad)인지에 따라 링크 칸의 안내 문장을 고른다(style.css의 .on-ios, .on-other).
+// 화면이 그려지기 전에 정해야 문장이 바뀌어 보이지 않는다. iPad는 자신을 Mac이라고 알리므로 터치 여부로 가린다.
+if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
+  document.documentElement.classList.add("ios");
+}
 </script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
@@ -26,8 +31,8 @@ if (location.protocol === "http:" && location.hostname === "2nd3-3.uxdbea.com") 
   GitHub Pages가 파일을 10분 동안 캐시하므로, 새 화면이 캐시에 남은 옛 스크립트와 섞여 멈추는 일을 막는다.
   app.js가 부르는 모듈은 import map이 같은 값을 붙여 준다.
 -->
-<script type="importmap">{"imports": {"./logic.js": "./logic.js?v=2", "./view.js": "./view.js?v=2"}}</script>
-<link rel="stylesheet" href="style.css?v=2">
+<script type="importmap">{"imports": {"./logic.js": "./logic.js?v=3", "./view.js": "./view.js?v=3"}}</script>
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <main>
@@ -46,7 +51,9 @@ if (location.protocol === "http:" && location.hostname === "2nd3-3.uxdbea.com") 
         <input id="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
           placeholder="https://apps.apple.com/kr/app/…" aria-describedby="url-error url-help">
         <p id="url-error" class="field-error" hidden></p>
-        <p id="url-help" class="help">App Store 앱 화면에서 공유 버튼을 누르고 "링크 복사"를 고른 뒤 여기에 붙여 넣습니다.
+        <!-- 링크를 구하는 길은 기기마다 다르다. App Store 앱이 있는 iPhone, iPad에는 첫 문장을, 그 밖의 기기에는 둘째 문장을 보인다(맨 위 스크립트가 html에 ios를 붙인다). -->
+        <p id="url-help" class="help"><span class="on-ios">App Store 앱 화면에서 공유 버튼을 누르고 "링크 복사"를 고른 뒤 여기에 붙여 넣습니다.</span>
+          <span class="on-other">브라우저에서 연 App Store 앱 페이지(apps.apple.com)의 주소를 복사해 여기에 붙여 넣습니다.</span>
           <button type="button" id="example" class="link">예시 링크 넣기</button></p>
       </div>
       <div class="row">
@@ -65,7 +72,9 @@ if (location.protocol === "http:" && location.hostname === "2nd3-3.uxdbea.com") 
         </div>
       </div>
       <p id="code-error" class="field-error" hidden></p>
+      <!-- 암호가 없는 사람이 여기서 막히지 않게, 암호를 기억하고 있지 않을 때는 예시로 가는 길을 바로 밑에 둔다. -->
       <p id="code-help" class="help">AI 사용량을 지키기 위한 암호입니다. 운영자에게 받은 암호를 넣어 주세요. 맞는 암호는 이 브라우저가 기억합니다.
+        <button type="button" id="sample-link" class="link">암호가 없으면 예시 결과 보기</button>
         <button type="button" id="forget" class="link" hidden>기억한 암호 지우기</button></p>
     </fieldset>
     <div class="actions">
@@ -91,7 +100,7 @@ if (location.protocol === "http:" && location.hostname === "2nd3-3.uxdbea.com") 
   <div id="result" hidden>
     <div class="title">
       <img id="icon" alt="" width="56" height="56">
-      <div><h2 id="name" tabindex="-1"></h2><p id="scope"></p><p id="shortfall" class="note" hidden></p></div>
+      <div><h2 id="name" tabindex="-1"></h2><p id="scope"></p><p id="shortfall" class="note" hidden></p><p id="printed" class="print-only"></p></div>
     </div>
     <div id="notices"></div>
 
@@ -100,13 +109,17 @@ if (location.protocol === "http:" && location.hostname === "2nd3-3.uxdbea.com") 
       <!-- 같은 내용을 바로 아래 목록이 글로 말하므로 막대는 스크린리더에서 숨긴다. -->
       <div id="mood-bar" class="bar mood-bar" aria-hidden="true"></div>
       <ul id="mood-list" class="mood-list"></ul>
+      <p id="rating" class="stat"></p>
     </section>
-    <ul id="tiles" class="tiles"></ul>
 
     <section>
       <h3>요약</h3>
       <p id="summary"></p>
-      <button type="button" id="retry-summary" class="secondary" hidden>요약 다시 만들기</button>
+      <div class="tools">
+        <button type="button" id="retry-summary" class="secondary" hidden>요약 다시 만들기</button>
+        <button type="button" id="copy" class="secondary">결과 요약 복사</button>
+      </div>
+      <p id="copy-note" class="note small" role="status"></p>
       <p class="note small">요약, 키워드, 개선 제안은 AI가 리뷰를 읽고 만든 것이라 틀릴 수 있습니다. 키워드를 누르면 그 말을 한 리뷰를 바로 확인할 수 있습니다.</p>
     </section>
     <div class="grid">
@@ -134,6 +147,8 @@ if (location.protocol === "http:" && location.hostname === "2nd3-3.uxdbea.com") 
       </section>
     </div>
 
+    <!-- 근거를 확인하는 타일. 누르면 바로 아래 목록을 거른다. -->
+    <ul id="tiles" class="tiles"></ul>
     <section id="list">
       <div class="list-head">
         <h3 id="list-title" tabindex="-1">리뷰 <span id="list-count"></span></h3>
@@ -153,7 +168,13 @@ if (location.protocol === "http:" && location.hostname === "2nd3-3.uxdbea.com") 
         <button type="button" id="show-all" class="secondary">전체 보기</button>
       </div>
       <button id="more" type="button" class="secondary">더 보기</button>
+      <p id="print-note" class="print-only note small"></p>
     </section>
+    <!-- 다 읽은 자리에서 다음 행동으로. 휴대폰에서는 입력 칸이 여러 화면 위에 있다. -->
+    <div class="next">
+      <button type="button" id="another" class="secondary">다른 앱 분석하기</button>
+      <button type="button" id="close-sample" class="secondary" hidden>예시 닫기</button>
+    </div>
   </div>
 
   <footer>
@@ -161,6 +182,6 @@ if (location.protocol === "http:" && location.hostname === "2nd3-3.uxdbea.com") 
     <p>리뷰 본문은 분석을 위해 AI 서버로 보내며, 작성자 닉네임은 받지 않습니다. 이 도구의 서버는 결과를 저장하지 않습니다. 결과는 이 브라우저 탭에만 남습니다.</p>
   </footer>
 </main>
-<script type="module" src="app.js?v=2"></script>
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>

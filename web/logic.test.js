@@ -1,7 +1,7 @@
 // 화면 없이 확인할 수 있는 계산의 테스트. 실행: node --test web/
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alertText, countText, countryName, csv, csvName, extraction, parseEntries, parseLink, percent, shortfall, summarize, trend, usable } from "./logic.js";
+import { alertText, countText, countryName, csv, csvName, digest, extraction, parseEntries, parseLink, percent, shortfall, summarize, trend, usable } from "./logic.js";
 
 const review = (date, sentiment, extra = {}) => ({ id: 1, key: "k", text: "본문입니다", rating: 3, date, sentiment, confidence: 0.9, ...extra });
 
@@ -131,4 +131,51 @@ test("CSV: 수식으로 읽힐 글자를 막고, 파일 이름에 앱과 건수�
   assert.equal(csvName("카카오톡 KakaoTalk", 100, "2027-01-01"), "카카오톡_KakaoTalk_리뷰_100건_2027-01-01.csv");
   assert.equal(csvName('a/b:c*?"<>|', 5, "2027-01-01"), "a_b_c_리뷰_5건_2027-01-01.csv");
   assert.equal(csvName("   ", 5, "2027-01-01"), "앱_리뷰_5건_2027-01-01.csv");
+});
+
+test("결과 요약 글: 화면의 숫자, 요약, 키워드, 제안을 담고 없는 것은 뺀다", () => {
+  const reviews = [
+    review("2026-12-01", "positive", { id: 1, rating: 5 }),
+    review("2026-12-02", "negative", { id: 2, rating: 1 }),
+    review("2026-12-03", "negative", { id: 3, rating: 2 }),
+    review("2026-12-04", undefined, { id: 4, rating: 4 }),   // 분석 못 함
+  ];
+  const insight = extraction({
+    positive_keywords: [{ keyword: "편리함", review_ids: [1] }], negative_keywords: [{ keyword: "오류", review_ids: [2, 3] }],
+    summary: "오류 불만이 많습니다.", suggestions: ["오류를 먼저 고친다"],
+  }, reviews);
+  const text = digest({ app: { trackName: "앱", averageUserRating: 4.25, userRatingCount: 10 }, country: "kr", reviews, insight });
+  assert.deepEqual(text.split("\n"), [
+    "앱 리뷰 분석",
+    "대한민국 App Store 최신 리뷰 4건, 2026-12-01 ~ 2026-12-04",
+    "",
+    "감정: 긍정 33% (1건), 중립 0% (0건), 부정 67% (2건)",
+    "4건 가운데 3건만 분석한 값입니다.",
+    "최신 리뷰 평균 별점: 3.0점 (스토어 전체 평균 4.3점)",
+    "",
+    "요약",
+    "오류 불만이 많습니다.",
+    "",
+    "많이 나온 칭찬",
+    "- 편리함 (1건)",
+    "",
+    "많이 나온 불만",
+    "- 오류 (2건)",
+    "",
+    "개선 제안",
+    "- 오류를 먼저 고친다",
+    "",
+    "감정, 요약, 개선 제안은 AI가 리뷰를 읽고 만든 것이라 틀릴 수 있습니다.",
+  ]);
+  // 요약을 만들지 못한 결과와 예시 결과
+  const bare = digest({ app: { trackName: "앱" }, country: "us", reviews: reviews.slice(0, 3), insight: null, sample: true });
+  assert.deepEqual(bare.split("\n"), [
+    "앱 리뷰 분석 (예시 자료)",
+    "미국 App Store 최신 리뷰 3건, 2026-12-01 ~ 2026-12-03",
+    "",
+    "감정: 긍정 33% (1건), 중립 0% (0건), 부정 67% (2건)",
+    "최신 리뷰 평균 별점: 2.7점",
+    "",
+    "감정, 요약, 개선 제안은 AI가 리뷰를 읽고 만든 것이라 틀릴 수 있습니다.",
+  ]);
 });

@@ -1,9 +1,8 @@
 // 결과 화면 그리기. 리뷰와 AI가 만든 글은 남이 쓴 글이라 항상 textContent로만 넣는다.
-import { alertText, countryName, countText, csv, csvName, isLowConfidence, isMismatch, percent, shortfall, summarize, trend } from "./logic.js";
+import { LABELS, alertText, countryName, countText, csv, csvName, digest, isLowConfidence, isMismatch, percent, shortfall, summarize, trend } from "./logic.js";
 
 export const $ = (id) => document.getElementById(id);
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const LABELS = { positive: "긍정", neutral: "중립", negative: "부정" };
 const MOODS = Object.keys(LABELS);
 const PAGE = 20;
 const FILTERS = {
@@ -34,8 +33,8 @@ function button(label, onClick, attributes = {}, ...children) {
   return node;
 }
 
-const notice = (head, body, { warn = false, action = null } = {}) =>
-  el("div", { cls: warn ? "notice warn" : "notice" }, el("p", {}, el("strong", { text: head }), body && ` ${body}`), action);
+const notice = (head, body, { warn = false, action = null, screenOnly = false } = {}) =>
+  el("div", { cls: `notice${warn ? " warn" : ""}${screenOnly ? " screen-only" : ""}` }, el("p", {}, el("strong", { text: head }), body && ` ${body}`), action);
 const when = (time) => new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(time);
 const localDay = (time) => { const d = new Date(time); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-"); };
 
@@ -55,12 +54,14 @@ export function draw(result, handlers, { restored = false } = {}) {
   $("scope").replaceChildren(`${countryName(result.country)} App Store 최신 리뷰 ${s.total}건 · `, el("span", { text: `${s.from} ~ ${s.to}`, cls: "nowrap" }));
   $("shortfall").textContent = shortfall(result);
   $("shortfall").hidden = !$("shortfall").textContent;
+  $("printed").textContent = result.sample ? "" : `${when(result.at)}에 분석`;
 
   const alert = alertText(reviews), cut = alert ? alert.indexOf(". ") + 1 : 0;
   $("notices").replaceChildren(...[
     result.sample && notice("예시 자료입니다.", "실제 앱이 아니며, 리뷰와 분석 결과는 화면을 보여 주려고 지어낸 것입니다.",
       { action: button("예시 닫기", () => actions.closeSample(), { cls: "secondary" }) }),
-    restored && notice(`${when(result.at)}에 분석한 결과입니다.`, "이 탭을 닫기 전까지 남아 있고, 새로 분석하면 바뀝니다."),
+    // 인쇄할 때는 제목 밑의 분석 시각(#printed)이 대신한다.
+    restored && notice(`${when(result.at)}에 분석한 결과입니다.`, "이 탭을 닫기 전까지 남아 있고, 새로 분석하면 바뀝니다.", { screenOnly: true }),
     missing > 0 && notice(`${s.total}건 가운데 ${s.analyzed}건만 분석했습니다.`,
       `나머지 ${missing}건은 아래 숫자와 차트에서 빠져 있습니다.${result.analysisError ? ` 이유: ${result.analysisError}` : ""}`,
       { warn: true, action: button(`나머지 ${missing}건 다시 분석`, () => actions.resume(), { cls: "secondary" }) }),
@@ -75,8 +76,11 @@ export function draw(result, handlers, { restored = false } = {}) {
   // 스토어에 보이는 별점은 지금까지의 모든 평가라서 최신 리뷰만 센 값과 다르다. 둘을 나란히 적어 헷갈리지 않게 한다.
   const store = typeof app.averageUserRating === "number" && app.userRatingCount > 0
     ? `스토어 전체 평균은 ${app.averageUserRating.toFixed(1)}점입니다 (평가 ${countText(app.userRatingCount)}).` : `최신 리뷰 ${s.total}건만 센 값입니다.`;
+  $("rating").replaceChildren(el("span", { text: "최신 리뷰 평균 별점", cls: "stat-label" }),
+    el("strong", { text: `${s.average.toFixed(1)}점` }), el("span", { text: store, cls: "stat-note" }));
+  // 읽는 순서는 상태(감정, 별점) → 이유(요약, 키워드) → 할 일(제안) → 근거(차트, 리뷰)다.
+  // 아래 두 타일은 근거를 확인하는 도구라서 리뷰 목록 바로 위에 둔다.
   $("tiles").replaceChildren(
-    tile("최신 리뷰 평균 별점", `${s.average.toFixed(1)}점`, store),
     tile("별점과 내용이 다른 리뷰", `${s.mismatch}건`, "별점은 높은데 내용은 부정이거나, 별점은 낮은데 내용은 긍정인 리뷰입니다.", s.mismatch && "mismatch"),
     tile("AI 확신이 낮은 리뷰", `${s.low}건`, "AI가 감정을 확실히 가리지 못한 리뷰입니다. 직접 읽어 보세요.", s.low && "low"));
 
@@ -84,6 +88,7 @@ export function draw(result, handlers, { restored = false } = {}) {
   $("summary").textContent = empty ? `요약을 만들지 못했습니다.${result.insightError ? ` 이유: ${result.insightError}` : ""}` : insight.summary;
   $("summary").classList.toggle("error", empty);
   $("retry-summary").hidden = !empty || Boolean(result.sample);
+  $("copy-note").textContent = "";
   keys = [];
   keywords("positive", insight?.positive);
   keywords("negative", insight?.negative);
@@ -98,6 +103,9 @@ export function draw(result, handlers, { restored = false } = {}) {
   if (missing) $("filter").append(el("option", { text: "분석하지 못함", value: "failed" }));
   $("filter").value = "";
   $("download-note").textContent = "";
+  // 다 읽은 뒤의 다음 행동. 예시에서는 닫고 돌아가는 길만 둔다.
+  $("another").hidden = Boolean(result.sample);
+  $("close-sample").hidden = !result.sample;
   chosen = null;
   shown = PAGE;
   drawList();
@@ -228,6 +236,7 @@ function drawList(focusFrom = -1) {
   $("empty").hidden = rows.length > 0;
   $("more").hidden = rows.length <= shown;
   $("more").textContent = `${Math.min(PAGE, rows.length - shown)}건 더 보기 (${Math.min(shown, rows.length)}/${rows.length})`;
+  $("print-note").textContent = rows.length > shown ? `리뷰 ${rows.length}건 가운데 화면에 펼친 ${shown}건만 인쇄됩니다. 모두 남기려면 CSV로 저장해 주세요.` : "";
   items[focusFrom]?.focus();
 }
 
@@ -256,6 +265,32 @@ $("trend").addEventListener("keydown", (event) => {
   pick(Math.max(0, Math.min(chart.columns.length - 1, to)), true);
 });
 $("retry-summary").addEventListener("click", () => actions.retrySummary());
+
+/** 클립보드 API가 막힌 브라우저(일부 앱 속 브라우저)에서 쓰는 옛 방식. */
+function copyByHand(text) {
+  const area = el("textarea", { readonly: "", "aria-hidden": "true", style: { position: "fixed", top: "0", opacity: "0" } });
+  area.value = text;
+  document.body.append(area);
+  area.select();
+  area.setSelectionRange(0, text.length);   // iOS는 select()만으로는 고르지 않는다
+  let copied = false;
+  try { copied = document.execCommand("copy"); } catch { /* 이 방식도 없는 브라우저 */ }
+  area.remove();
+  return copied;
+}
+
+// 요약, 키워드, 제안은 CSV에 들어가지 않는다. 메신저나 문서에 바로 붙일 수 있게 글로 복사해 준다.
+$("copy").addEventListener("click", async () => {
+  const text = digest(current);
+  let copied = true;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    copied = copyByHand(text);
+    $("copy").focus();
+  }
+  $("copy-note").textContent = copied ? "결과 요약을 복사했습니다. 메신저나 문서에 붙여 넣을 수 있습니다." : "복사하지 못했습니다. 요약 글을 길게 눌러 직접 복사해 주세요.";
+});
 $("filter").addEventListener("change", () => { chosen = null; shown = PAGE; drawList(); });
 $("more").addEventListener("click", () => { const from = shown; shown += PAGE; drawList(from); });
 $("chip-clear").addEventListener("click", reset);
