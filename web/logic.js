@@ -61,10 +61,10 @@ export const usable = (text) => (text.replace(/[ㄱ-ㅣ]/g, "").match(/[\p{L}\p{
 export function shortfall({ requested, collected, dropped, pageFailed }) {
   const notes = [];
   if (collected < requested) {
-    notes.push(pageFailed ? `App Store가 중간에 응답하지 않아 ${requested}건 가운데 ${collected}건만 모았습니다.`
-      : `이 스토어에 공개된 리뷰가 ${collected}건뿐입니다.`);
+    notes.push(pageFailed ? `App Store가 응답하지 않아 ${requested}건 가운데 ${collected}건만 모았습니다.`
+      : `이 스토어에 공개된 리뷰는 ${collected}건입니다.`);
   }
-  if (dropped) notes.push(`너무 짧은 리뷰 ${dropped}건은 뺐습니다.`);
+  if (dropped) notes.push(`3자 미만 리뷰 ${dropped}건은 뺐습니다.`);
   return notes.join(" ");
 }
 
@@ -178,11 +178,11 @@ export function digest(result) {
     `최신 리뷰 평균 별점: ${s.average.toFixed(1)}점${store}`,
     alertText(reviews),
     ...(insight?.summary ? ["", "요약", insight.summary] : []),
-    ...block("많이 나온 칭찬", words(insight?.positive)),
-    ...block("많이 나온 불만", words(insight?.negative)),
+    ...block("칭찬 키워드", words(insight?.positive)),
+    ...block("불만 키워드", words(insight?.negative)),
     ...block("개선 제안", insight?.suggestions),
     "",
-    "감정, 요약, 개선 제안은 AI가 리뷰를 읽고 만든 것이라 틀릴 수 있습니다.",
+    "감정, 요약, 개선 제안은 AI가 만들어 틀릴 수 있습니다.",
   ].filter((line) => line !== null).join("\n");
 }
 

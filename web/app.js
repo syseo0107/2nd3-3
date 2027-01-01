@@ -8,9 +8,9 @@ const EXAMPLE = "https://apps.apple.com/kr/app/kakaotalk/id362057947";
 const LINK_PROBLEMS = {
   empty: "App Store 링크를 넣어 주세요.",
   play: "Google Play 링크는 분석할 수 없습니다. App Store(apps.apple.com) 링크를 넣어 주세요.",
-  short: "짧은 링크(apple.co)는 읽을 수 없습니다. 링크를 연 뒤 주소창의 apps.apple.com 주소를 넣어 주세요.",
-  notApp: "앱 하나의 링크가 아닙니다. 개발자나 묶음 페이지 말고 앱 화면의 링크를 넣어 주세요.",
-  other: "App Store 앱 링크가 아닙니다. apps.apple.com으로 시작하고 id와 숫자가 들어 있는 주소를 넣어 주세요.",
+  short: "apple.co 링크는 읽을 수 없습니다. 링크를 열고 주소창의 apps.apple.com 주소를 넣어 주세요.",
+  notApp: "앱 페이지의 링크가 아닙니다. 개발자나 묶음 페이지는 분석할 수 없습니다.",
+  other: "App Store 앱 링크가 아닙니다. apps.apple.com으로 시작하고 id와 숫자가 있는 주소를 넣어 주세요.",
 };
 
 /** 저장소가 막힌 브라우저(사생활 보호 모드, 일부 앱 속 브라우저)에서도 멈추지 않게 감싼다. */
@@ -120,11 +120,11 @@ function fail(error, code) {
       saved.remove("access-code");
       remembered(false);
     }
-    return showErrors({ code: "접속 암호가 다릅니다. 다시 확인해 주세요." });
+    return showErrors({ code: "접속 암호가 다릅니다. 확인해 주세요." });
   }
   if (error.field) return showErrors({ [error.field]: error.message });
   if (!error.known) console.error(error);
-  status(error.known ? error.message : "알 수 없는 문제로 멈췄습니다. 새로 고친 뒤 다시 해 주세요.", true);
+  status(error.known ? error.message : "문제가 생겨 멈췄습니다. 새로 고친 뒤 다시 해 주세요.", true);
   $("submit").focus();
 }
 
@@ -134,7 +134,7 @@ async function apple(path, signal) {
     response = await fetch(APPLE + path, { signal });
   } catch {
     halt(signal);
-    throw problem("App Store에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.");
+    throw problem("App Store에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.");
   }
   if (!response.ok) throw problem("App Store가 응답하지 않았습니다. 잠시 뒤 다시 해 주세요.");
   return response.json().catch(() => {
@@ -147,7 +147,7 @@ async function collect(link, count, { signal }) {
   const place = countryName(link.country);
   progress(1, 0.05, "앱 정보를 확인하는 중");
   const app = (await apple(`/lookup?id=${link.id}&country=${link.country}`, signal)).results?.[0];
-  if (!app?.trackName) throw problem(`${place} App Store에서 이 앱을 찾지 못했습니다. 링크를 다시 확인해 주세요.`, { field: "url" });
+  if (!app?.trackName) throw problem(`${place} App Store에서 이 앱을 찾지 못했습니다. 링크를 확인해 주세요.`, { field: "url" });
 
   const rows = new Map();
   let pageFailed = false;
@@ -168,8 +168,8 @@ async function collect(link, count, { signal }) {
   const collected = [...rows.values()].slice(0, count);
   const reviews = collected.filter((r) => usable(r.text)).map((r, i) => ({ ...r, id: i + 1 }));
   if (!reviews.length) {
-    throw problem(collected.length ? `모은 리뷰 ${collected.length}건이 모두 너무 짧아 분석할 수 없습니다.`
-      : `${place} App Store에는 이 앱의 리뷰가 없습니다. 다른 국가의 App Store 링크로 해 보세요. 주소에서 apps.apple.com 바로 뒤 두 글자가 국가입니다.`, { field: "url" });
+    throw problem(collected.length ? `모은 리뷰 ${collected.length}건이 모두 3자 미만이라 분석할 수 없습니다.`
+      : `${place} App Store에 이 앱의 리뷰가 없습니다. 다른 국가의 링크를 넣어 주세요. 주소에서 apps.apple.com 뒤 두 글자가 국가입니다.`, { field: "url" });
   }
   const { trackName, artworkUrl100, averageUserRating, userRatingCount } = app;
   return { app: { trackName, artworkUrl100, averageUserRating, userRatingCount }, reviews, collected: collected.length, dropped: collected.length - reviews.length, pageFailed };
@@ -187,7 +187,7 @@ async function server(path, body, job, retry = 1) {
   } catch {
     halt(job.signal);
     if (retry) return server(path, body, job, retry - 1);
-    throw problem("분석 서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.");
+    throw problem("분석 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.");
   }
   if (response.status === 503 && retry) return server(path, body, job, retry - 1);
   const data = await response.json().catch(() => ({}));
@@ -219,7 +219,7 @@ async function analyze(reviews, job) {
       try {
         const valid = validResults(await server("/analyze", { reviews: batch.map(({ id, text }) => ({ id, text })) }, job), batch);
         batch.forEach((r) => Object.assign(r, valid.get(r.id)));
-        if (valid.size < batch.length) failure ??= { message: "AI가 일부 리뷰에는 답하지 않았습니다." };
+        if (valid.size < batch.length) failure ??= { message: "AI가 일부 리뷰에 답하지 않았습니다." };
       } catch (error) {
         halt(job.signal);
         if (!error.known) throw error;
@@ -258,7 +258,7 @@ function show(result, { restored = false } = {}) {
   if (restored) return;
   const missing = result.reviews.filter((r) => !r.sentiment).length;
   status(result.sample ? "예시 결과를 열었습니다."
-    : missing ? `분석을 마쳤지만 ${missing}건은 분석하지 못했습니다. 결과 위의 안내를 확인해 주세요.`
+    : missing ? `${missing}건을 빼고 분석을 마쳤습니다. 결과 위 안내에서 나머지를 분석할 수 있습니다.`
       : result.insight?.summary ? "분석을 마쳤습니다." : "분석을 마쳤지만 요약은 만들지 못했습니다. 요약 칸에서 다시 만들 수 있습니다.");
   $("result").scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "start" });
   $("name").focus({ preventScroll: true });
@@ -283,7 +283,7 @@ function restore() {
 /** 이미 있는 결과에 이어서 하는 일. 결과의 복사본에 작업하고, 끝까지 성공했을 때만 화면의 결과를 바꾼다. */
 function again(work) {
   const code = $("code").value.trim();
-  if (!code) return showErrors({ code: "접속 암호를 넣어 주세요. 다시 분석하려면 필요합니다." });
+  if (!code) return showErrors({ code: "다시 분석하려면 접속 암호를 넣어 주세요." });
   run(async (job) => {
     const result = JSON.parse(JSON.stringify(current));
     await login(job, code);
@@ -336,7 +336,7 @@ $("cancel").addEventListener("click", () => job?.controller.abort());
 $("example").addEventListener("click", () => {
   $("url").value = EXAMPLE;
   clearError("url");
-  status("예시로 카카오톡의 App Store 링크를 넣었습니다.");
+  status("카카오톡의 App Store 링크를 넣었습니다.");
 });
 
 $("reveal").addEventListener("click", () => {
@@ -351,7 +351,7 @@ $("forget").addEventListener("click", () => {
   $("code").value = "";
   remembered(false);
   clearError("code");
-  status("이 브라우저가 기억하던 접속 암호를 지웠습니다.");
+  status("기억한 접속 암호를 지웠습니다.");
   $("code").focus();
 });
 

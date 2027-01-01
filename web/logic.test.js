@@ -50,9 +50,9 @@ test("리뷰 피드: 제목과 본문을 잇고 한국 날짜로 바꾼다", () 
 
 test("모자란 건수의 이유를 구분한다", () => {
   assert.equal(shortfall({ requested: 100, collected: 100, dropped: 0, pageFailed: false }), "");
-  assert.match(shortfall({ requested: 100, collected: 59, dropped: 0, pageFailed: false }), /공개된 리뷰가 59건뿐/);
+  assert.match(shortfall({ requested: 100, collected: 59, dropped: 0, pageFailed: false }), /공개된 리뷰는 59건입니다/);
   assert.match(shortfall({ requested: 100, collected: 50, dropped: 0, pageFailed: true }), /응답하지 않아 100건 가운데 50건만/);
-  assert.match(shortfall({ requested: 100, collected: 100, dropped: 3, pageFailed: false }), /^너무 짧은 리뷰 3건/);
+  assert.match(shortfall({ requested: 100, collected: 100, dropped: 3, pageFailed: false }), /^3자 미만 리뷰 3건/);
 });
 
 test("키워드: 근거 리뷰 번호를 직접 세고 번호를 남긴다", () => {
@@ -156,16 +156,16 @@ test("결과 요약 글: 화면의 숫자, 요약, 키워드, 제안을 담고 �
     "요약",
     "오류 불만이 많습니다.",
     "",
-    "많이 나온 칭찬",
+    "칭찬 키워드",
     "- 편리함 (1건)",
     "",
-    "많이 나온 불만",
+    "불만 키워드",
     "- 오류 (2건)",
     "",
     "개선 제안",
     "- 오류를 먼저 고친다",
     "",
-    "감정, 요약, 개선 제안은 AI가 리뷰를 읽고 만든 것이라 틀릴 수 있습니다.",
+    "감정, 요약, 개선 제안은 AI가 만들어 틀릴 수 있습니다.",
   ]);
   // 요약을 만들지 못한 결과와 예시 결과
   const bare = digest({ app: { trackName: "앱" }, country: "us", reviews: reviews.slice(0, 3), insight: null, sample: true });
@@ -176,6 +176,6 @@ test("결과 요약 글: 화면의 숫자, 요약, 키워드, 제안을 담고 �
     "감정: 긍정 33% (1건), 중립 0% (0건), 부정 67% (2건)",
     "최신 리뷰 평균 별점: 2.7점",
     "",
-    "감정, 요약, 개선 제안은 AI가 리뷰를 읽고 만든 것이라 틀릴 수 있습니다.",
+    "감정, 요약, 개선 제안은 AI가 만들어 틀릴 수 있습니다.",
   ]);
 });

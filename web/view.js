@@ -58,15 +58,15 @@ export function draw(result, handlers, { restored = false } = {}) {
 
   const alert = alertText(reviews), cut = alert ? alert.indexOf(". ") + 1 : 0;
   $("notices").replaceChildren(...[
-    result.sample && notice("예시 자료입니다.", "실제 앱이 아니며, 리뷰와 분석 결과는 화면을 보여 주려고 지어낸 것입니다.",
+    result.sample && notice("예시 자료입니다.", "앱, 리뷰, 분석 결과는 지어낸 것입니다.",
       { action: button("예시 닫기", () => actions.closeSample(), { cls: "secondary" }) }),
     // 인쇄할 때는 제목 밑의 분석 시각(#printed)이 대신한다.
-    restored && notice(`${when(result.at)}에 분석한 결과입니다.`, "이 탭을 닫기 전까지 남아 있고, 새로 분석하면 바뀝니다.", { screenOnly: true }),
+    restored && notice(`${when(result.at)}에 분석한 결과입니다.`, "탭을 닫으면 사라지고, 새로 분석하면 바뀝니다.", { screenOnly: true }),
     missing > 0 && notice(`${s.total}건 가운데 ${s.analyzed}건만 분석했습니다.`,
-      `나머지 ${missing}건은 아래 숫자와 차트에서 빠져 있습니다.${result.analysisError ? ` 이유: ${result.analysisError}` : ""}`,
-      { warn: true, action: button(`나머지 ${missing}건 다시 분석`, () => actions.resume(), { cls: "secondary" }) }),
+      `나머지 ${missing}건은 아래 숫자와 차트에 없습니다.${result.analysisError ? ` 이유: ${result.analysisError}` : ""}`,
+      { warn: true, action: button(`나머지 ${missing}건 분석하기`, () => actions.resume(), { cls: "secondary" }) }),
     alert && notice(alert.slice(0, cut), alert.slice(cut + 1), { warn: true }),
-    s.analyzed < 30 && notice(`분석한 리뷰가 ${s.analyzed}건뿐입니다.`, "비율은 참고용으로만 보세요."),
+    s.analyzed < 30 && notice(`분석한 리뷰가 ${s.analyzed}건입니다.`, "건수가 적어 비율이 정확하지 않을 수 있습니다."),
   ].filter(Boolean));
 
   $("mood-bar").replaceChildren(...MOODS.filter((m) => s[m]).map((m) => el("i", { cls: m, style: { flexGrow: s[m], flexBasis: 0 } })));
@@ -81,8 +81,8 @@ export function draw(result, handlers, { restored = false } = {}) {
   // 읽는 순서는 상태(감정, 별점) → 이유(요약, 키워드) → 할 일(제안) → 근거(차트, 리뷰)다.
   // 아래 두 타일은 근거를 확인하는 도구라서 리뷰 목록 바로 위에 둔다.
   $("tiles").replaceChildren(
-    tile("별점과 내용이 다른 리뷰", `${s.mismatch}건`, "별점은 높은데 내용은 부정이거나, 별점은 낮은데 내용은 긍정인 리뷰입니다.", s.mismatch && "mismatch"),
-    tile("AI 확신이 낮은 리뷰", `${s.low}건`, "AI가 감정을 확실히 가리지 못한 리뷰입니다. 직접 읽어 보세요.", s.low && "low"));
+    tile("별점과 내용이 다른 리뷰", `${s.mismatch}건`, "별점은 높은데 부정이거나, 별점은 낮은데 긍정인 리뷰입니다.", s.mismatch && "mismatch"),
+    tile("AI 확신이 낮은 리뷰", `${s.low}건`, "AI가 감정을 확신하지 못한 리뷰입니다. 읽고 판단해 주세요.", s.low && "low"));
 
   const empty = !insight?.summary;
   $("summary").textContent = empty ? `요약을 만들지 못했습니다.${result.insightError ? ` 이유: ${result.insightError}` : ""}` : insight.summary;
@@ -115,12 +115,12 @@ function tile(label, value, note, filter) {
   const parts = [el("span", { text: label, cls: "tile-label" }), el("strong", { text: value }), el("span", { text: note, cls: "tile-note" })];
   if (!filter) return el("li", {}, el("div", { cls: "tile" }, ...parts));
   return el("li", {}, button("", () => { chosen = null; $("filter").value = filter; showList(); }, { cls: "tile" },
-    ...parts, el("span", { text: "해당 리뷰 보기", cls: "tile-go" })));
+    ...parts, el("span", { text: "리뷰 보기", cls: "tile-go" })));
 }
 
 function keywords(id, items) {
   if (!items?.length) {
-    return $(id).replaceChildren(el("p", { text: items ? "뚜렷하게 나온 내용이 없습니다." : "요약을 만들지 못해 키워드도 만들지 못했습니다.", cls: "note" }));
+    return $(id).replaceChildren(el("p", { text: items ? "키워드가 없습니다." : "요약을 만들지 못해 키워드가 없습니다.", cls: "note" }));
   }
   $(id).replaceChildren(el("ul", { cls: "keywords" }, ...items.slice(0, 7).map((item) => {
     const node = button(`${item.keyword} `, () => {
@@ -139,7 +139,7 @@ function drawRatings(reviews) {
   const max = Math.max(...groups.map(([, rows]) => rows.length));
   $("ratings").replaceChildren(...groups.map(([rating, rows]) => {
     const counts = [...MOODS.map((m) => [m, LABELS[m], rows.filter((r) => r.sentiment === m).length]),
-      ["missing", "분석 못 함", rows.filter((r) => !r.sentiment).length]].filter(([, , n]) => n);
+      ["missing", "분석하지 못함", rows.filter((r) => !r.sentiment).length]].filter(([, , n]) => n);
     const spoken = `${rating}점 ${rows.length}건${counts.length ? `: ${counts.map(([, label, n]) => `${label} ${n}건`).join(", ")}` : ""}`;
     return el("div", { cls: "bar-row", role: "img", "aria-label": spoken },
       el("span", { text: `${rating}점` }),
@@ -158,7 +158,7 @@ function drawTrend(reviews) {
     ...["negative", "neutral", "positive"].filter((m) => bucket[m]).map((m) => el("i", { cls: m, style: { height: `${bucket[m] / max * 148}px` } }))));
   chart = { buckets, columns, describe, index: -1 };
   $("trend-title").textContent = `${unit} 리뷰 수와 감정`;
-  $("trend-max").textContent = max ? `가장 많은 기간 ${max}건` : "";
+  $("trend-max").textContent = max ? `최대 ${max}건` : "";
   $("trend").replaceChildren(...columns);
   // 화면이 아주 좁아 차트가 옆으로 넘칠 때는 손가락으로 밀 수 있게 둔다. 평소에는 좌우로 문질러 막대를 고른다.
   $("trend").style.touchAction = $("trend").scrollWidth > $("trend").clientWidth ? "auto" : "";
@@ -228,7 +228,7 @@ function drawList(focusFrom = -1) {
   const rows = test ? current.reviews.filter(test) : current.reviews;
   $("list-count").textContent = `${rows.length}건`;
   $("chip").hidden = !chosen;
-  $("chip-text").textContent = chosen ? `"${chosen.item.keyword}"의 근거가 된 리뷰만 보고 있습니다.` : "";
+  $("chip-text").textContent = chosen ? `"${chosen.item.keyword}"의 근거 리뷰만 보입니다.` : "";
   keys.forEach(({ item, node }) => node.setAttribute("aria-pressed", String(chosen?.item === item)));
   const items = rows.slice(0, shown).map(reviewItem);
   $("reviews").replaceChildren(...items);
@@ -236,7 +236,7 @@ function drawList(focusFrom = -1) {
   $("empty").hidden = rows.length > 0;
   $("more").hidden = rows.length <= shown;
   $("more").textContent = `${Math.min(PAGE, rows.length - shown)}건 더 보기 (${Math.min(shown, rows.length)}/${rows.length})`;
-  $("print-note").textContent = rows.length > shown ? `리뷰 ${rows.length}건 가운데 화면에 펼친 ${shown}건만 인쇄됩니다. 모두 남기려면 CSV로 저장해 주세요.` : "";
+  $("print-note").textContent = rows.length > shown ? `리뷰 ${rows.length}건 가운데 화면에 펼친 ${shown}건만 인쇄됩니다. 전체는 CSV로 저장해 주세요.` : "";
   items[focusFrom]?.focus();
 }
 
@@ -289,7 +289,7 @@ $("copy").addEventListener("click", async () => {
     copied = copyByHand(text);
     $("copy").focus();
   }
-  $("copy-note").textContent = copied ? "결과 요약을 복사했습니다. 메신저나 문서에 붙여 넣을 수 있습니다." : "복사하지 못했습니다. 요약 글을 길게 눌러 직접 복사해 주세요.";
+  $("copy-note").textContent = copied ? "결과 요약을 복사했습니다." : "복사하지 못했습니다. 요약 글을 길게 눌러 복사해 주세요.";
 });
 $("filter").addEventListener("change", () => { chosen = null; shown = PAGE; drawList(); });
 $("more").addEventListener("click", () => { const from = shown; shown += PAGE; drawList(from); });
@@ -300,7 +300,7 @@ $("download").addEventListener("click", () => {
   const url = URL.createObjectURL(new Blob(["\ufeff" + csv(current.reviews, current.app.trackName)], { type: "text/csv" }));
   Object.assign(document.createElement("a"), { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  $("download-note").textContent = `${name} 파일로 내려받습니다. 거른 목록이 아니라 리뷰 ${current.reviews.length}건이 모두 들어 있습니다.`;
+  $("download-note").textContent = `${name} 파일로 내려받습니다. 거른 목록이 아닌 전체 ${current.reviews.length}건이 들어 있습니다.`;
 });
 let measuring = 0;
 addEventListener("resize", () => {
