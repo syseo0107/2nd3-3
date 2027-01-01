@@ -214,16 +214,18 @@ const TIES = [
   /(\S:) (?=\S)/g,                                                    // 이유: 요청이
   /(\S) (?=수 [있없])/g, /([ \u00a0]수) (?=[있없])/g,                 // 분석할 수 없습니다
   /(\S) (?=주세요)/g, /(\S지) (?=[않못])/g, /(들어) (?=있)/g,         // 넣어 주세요, 찾지 못했습니다, 들어 있습니다
-  /(\S[와과]) (?=\S)/g,                                               // 숫자와 차트
   /(\S) (?=(?:뒤|중|위|가운데)(?:[ \u00a0.,]|$))/g, /([ \u00a0]위) (?=\S)/g, /(중) (?=\()/g,   // 잠시 뒤, 모으는 중 (50건), 결과 위 안내
   /(최근|직전|전체|나머지|리뷰|평가|긍정|중립|부정|오전|오후) (?=\d)/g,   // 최근 7일, 리뷰 50건
   /(\d[년월일]) (?=\d)/g, /(\d\S*) (?=미만)/g, /(만) (?=개)/g,        // 12월 31일, 7일 64%, 3자 미만, 97.6만 개
 ];
 
-/** 떨어지면 어색한 말 사이의 공백을 줄바꿈 없는 공백으로 바꾼다. */
-export function tie(text) {
+/** "숫자와 차트"처럼 짝을 이루는 말. 화면이 하는 짧은 말에만 쓴다. 남이 쓴 긴 글에서는 "~와", "~과" 뒤가 줄을 바꾸기 좋은 자리다. */
+const PAIR = /(\S[와과]) (?=\S)/g;
+
+/** 떨어지면 어색한 말 사이의 공백을 줄바꿈 없는 공백으로 바꾼다. prose는 AI가 쓴 요약처럼 문단으로 흐르는 글이다. */
+export function tie(text, { prose = false } = {}) {
   let out = TERMS.reduce((s, term) => s.replaceAll(term, term.replace(" ", TIE)), String(text));
-  for (const rule of TIES) out = out.replace(rule, `$1${TIE}`);
+  for (const rule of prose ? TIES : [...TIES, PAIR]) out = out.replace(rule, `$1${TIE}`);
   out = out.replace(/"[^"]{1,12}"|\([^()]{1,14}\)/g, (inside) => inside.replaceAll(" ", TIE));   // 짧은 따옴표와 괄호 안
   // 마지막 줄에 낱말 하나만 남지 않게 끝의 두 마디를 묶는다. 묶음이 길어지면 좁은 화면에서 넘치므로 14자까지만.
   const words = out.split(" "), last = words.at(-1);

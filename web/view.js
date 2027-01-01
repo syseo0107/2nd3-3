@@ -98,7 +98,7 @@ export function draw(result, handlers, { restored = false } = {}) {
 
   const empty = !insight?.summary;
   if (empty) say($("summary"), `요약을 만들지 못했습니다.${result.insightError ? ` 이유: ${result.insightError}` : ""}`);
-  else $("summary").textContent = tie(insight.summary);   // AI가 쓴 요약과 제안은 문단 그대로 두고 말만 묶는다. 복사하는 글(digest)은 원문 그대로다
+  else $("summary").textContent = tie(insight.summary, { prose: true });   // AI가 쓴 요약과 제안은 문단 그대로 두고 말만 묶는다. 복사하는 글(digest)은 원문 그대로다
   $("summary").classList.toggle("error", empty);
   $("retry-summary").hidden = !empty || Boolean(result.sample);
   $("copy-note").textContent = "";
@@ -106,7 +106,7 @@ export function draw(result, handlers, { restored = false } = {}) {
   keywords("positive", insight?.positive);
   keywords("negative", insight?.negative);
   $("suggest-box").hidden = !insight?.suggestions.length;
-  $("suggestions").replaceChildren(...(insight?.suggestions ?? []).map((text) => el("li", { text: tie(text) })));
+  $("suggestions").replaceChildren(...(insight?.suggestions ?? []).map((text) => el("li", { text: tie(text, { prose: true }) })));
 
   drawRatings(reviews);
   drawTrend(reviews);
